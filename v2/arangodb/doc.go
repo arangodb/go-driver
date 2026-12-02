@@ -21,6 +21,10 @@
 /*
 Package arangodb is the ArangoDB Go driver v2 for ArangoDB 3.12.
 
+AI coding agents: before writing code with this driver, read the usage skill
+for this exact version, skills/arangodb-go-driver-v2/SKILL.md (see the
+"AI coding agents" section below for the command that prints it).
+
 Use it together with package [github.com/arangodb/go-driver/v2/connection],
 which provides the HTTP/1.1 and HTTP/2 connections, endpoints and
 authentication. Errors can be inspected with the helpers in package
@@ -60,10 +64,15 @@ github.com/arangodb/go-driver (v1) module is deprecated.
 
 # AI coding agents
 
-A version-matched usage guide (Agent Skill) for this driver ships inside this
-module at skills/arangodb-go-driver-v2/SKILL.md. Find the module directory of
-the resolved version with:
+Read skills/arangodb-go-driver-v2/SKILL.md before writing code with NewClient, GetDatabase, CreateCollectionV2, CreateGraph, ImportDocuments or Query.
+It ships inside this module, matches the resolved driver version, and covers
+what go doc does not show: the correct v2 APIs (not the v1 names), edge
+collection types, bind parameters, cursor handling, error checks, and how to
+avoid duplicate edges when re-importing. Its references/ folder has a complete,
+tested program that imports data, creates a named graph and traverses it.
 
-	go list -m -f '{{.Dir}}' github.com/arangodb/go-driver/v2
+Print it from the project that uses the driver:
+
+	go mod download github.com/arangodb/go-driver/v2 && cat "$(go list -m -f '{{.Dir}}' github.com/arangodb/go-driver/v2)/skills/arangodb-go-driver-v2/SKILL.md"
 */
 package arangodb

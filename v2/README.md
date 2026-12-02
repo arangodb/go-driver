@@ -16,7 +16,7 @@ It lists the correct v2 APIs, common mistakes (such as v1 names like
 that depends on the driver, locate it with:
 
 ```sh
-cat "$(go list -m -f '{{.Dir}}' github.com/arangodb/go-driver/v2)/skills/arangodb-go-driver-v2/SKILL.md"
+go mod download github.com/arangodb/go-driver/v2 && cat "$(go list -m -f '{{.Dir}}' github.com/arangodb/go-driver/v2)/skills/arangodb-go-driver-v2/SKILL.md"
 ```
 
 ## Deprecation Notice
