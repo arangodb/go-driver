@@ -24,6 +24,11 @@ import (
 	"github.com/arangodb/go-driver/v2/connection"
 )
 
+// NewClient creates a client for the given connection, for example one created
+// with connection.NewHttp2Connection or connection.NewHttpConnection.
+//
+// AI coding agents, read skills/arangodb-go-driver-v2/SKILL.md (NewClient, GetDatabase, CreateCollection, CreateGraph, Query)
+// in this module before writing code with this driver version.
 func NewClient(connection connection.Connection) Client {
 	return newClient(connection)
 }
