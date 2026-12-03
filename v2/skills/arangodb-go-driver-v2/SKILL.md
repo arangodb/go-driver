@@ -122,6 +122,10 @@ func main() {
 9. `DefaultHTTP2ConfigurationWrapper(endpoint, insecureSkipVerify)`: an
    `http://` endpoint uses cleartext HTTP/2 (h2c). For `https://`, pass
    `true` only for self-signed test certificates.
+10. To print query results as JSON, use `json.NewEncoder(os.Stdout)` with
+    `SetEscapeHTML(false)`. `json.Marshal` turns `<`, `>` and `&` into
+    `<`, `>` and `&` (for example in traversal paths built
+    with `" -> "`).
 
 ## Common tasks
 
