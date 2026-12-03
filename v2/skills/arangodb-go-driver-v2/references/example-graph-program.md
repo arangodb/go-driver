@@ -33,7 +33,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log"
 	"os"
 	"time"
@@ -139,11 +138,13 @@ func main() {
 		ids = append(ids, id)
 	}
 
-	out, err := json.Marshal(ids)
-	if err != nil {
+	// json.Encoder with SetEscapeHTML(false) keeps "<", ">" and "&" readable;
+	// json.Marshal would print them as <, > and &.
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(ids); err != nil { // prints ["companies/acme","people/bob"]
 		log.Fatal(err)
 	}
-	fmt.Println(string(out)) // ["companies/acme","people/bob"]
 }
 
 func ensureCollection(ctx context.Context, db arangodb.Database, name string, t arangodb.CollectionType) error {

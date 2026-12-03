@@ -112,9 +112,18 @@ for cursor.HasMore() {
 	}
 	ids = append(ids, id)
 }
-out, _ := json.Marshal(ids)
-fmt.Println(string(out)) // ["companies/acme","people/bob"]
+enc := json.NewEncoder(os.Stdout)
+enc.SetEscapeHTML(false)
+if err := enc.Encode(ids); err != nil { // prints ["companies/acme","people/bob"]
+	return err
+}
 ```
+
+To print results as JSON, use a `json.Encoder` with `SetEscapeHTML(false)`
+as above. `json.Marshal` escapes `<`, `>` and `&`, so a path such as
+`"Kerala -> Kochi"` would print as `"Kerala -> Kochi"`. That is still
+valid JSON, but it is not what users expect to see. Use
+`enc.SetIndent("", "  ")` for indented output.
 
 If an edge points to a vertex that does not exist, the traversal returns
 `null` for that vertex, which reads into a Go `string` as `""`. Insert the
