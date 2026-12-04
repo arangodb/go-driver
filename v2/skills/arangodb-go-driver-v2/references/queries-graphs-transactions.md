@@ -86,6 +86,10 @@ if err != nil {
 - `CreateGraph` creates missing vertex and edge collections with the right
   types. Existing collections must already have the right type (edge
   collections as `CollectionTypeEdge`).
+- In a cluster, `NumberOfShards`, `ReplicationFactor`, and `WriteConcern`
+  in the `GraphDefinition` apply to the collections that `CreateGraph`
+  creates. `ReplicationFactor` has an unexported type, so assign a
+  constant (`ReplicationFactor: 2`), not an `int` variable.
 - Leave `GraphDefinition.Name` empty, because the name is the second
   argument.
 - Other calls: `db.GraphExists`, `db.Graphs`, `g.Remove(ctx, &arangodb.RemoveGraphOptions{DropCollections: true})`,

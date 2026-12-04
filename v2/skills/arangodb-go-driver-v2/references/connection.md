@@ -45,25 +45,133 @@ client := arangodb.NewClient(conn)
 Both connection types implement the same `connection.Connection` interface,
 so the rest of the code does not change.
 
-## Cluster, JWT, retries
+## TLS with a custom CA
+
+For `https://` endpoints, the server certificate is checked against the
+system CA store. If the server uses a certificate from your own CA, add that
+CA to the transport that `Default*ConfigurationWrapper` creates:
+
+```go
+import (
+	"crypto/x509"
+	"fmt"
+	"net/http"
+	"os"
+)
+
+func caPool(path string) (*x509.CertPool, error) {
+	pem, err := os.ReadFile(path) // PEM file of the CA certificate
+	if err != nil {
+		return nil, err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, fmt.Errorf("no certificates in %s", path)
+	}
+	return pool, nil
+}
+
+ep := connection.NewRoundRobinEndpoints([]string{"https://db.example.com:8529"})
+
+// HTTP/2
+cfg := connection.DefaultHTTP2ConfigurationWrapper(ep, false)
+cfg.Transport.TLSClientConfig.RootCAs = pool
+conn := connection.NewHttp2Connection(cfg)
+
+// HTTP/1.1
+cfg1 := connection.DefaultHTTPConfigurationWrapper(ep, false)
+cfg1.Transport.(*http.Transport).TLSClientConfig.RootCAs = pool
+conn1 := connection.NewHttpConnection(cfg1)
+```
+
+- Set `RootCAs` on the config before calling `NewHttp2Connection` /
+  `NewHttpConnection`. Keep `insecureSkipVerify` `false`.
+- The host name in the endpoint must match the certificate (its subject
+  alternative names). Otherwise the error is
+  `x509: certificate is valid for ..., not ...`.
+- Without the CA, requests fail with
+  `x509: certificate signed by unknown authority`. Do not "fix" this with
+  `insecureSkipVerify = true` outside of tests.
+- For client certificates (mutual TLS), set
+  `TLSClientConfig.Certificates` the same way.
+
+## Authentication
+
+### Username and password
+
+`connection.NewBasicAuth(user, password)` sends the credentials with every
+request (see the examples above).
+
+### JWT from username and password (refreshed automatically)
+
+```go
+conn := connection.NewHttp2Connection(connection.DefaultHTTP2ConfigurationWrapper(ep, false))
+conn = connection.NewJWTAuthWrapper("root", "password")(conn)
+client := arangodb.NewClient(conn)
+```
+
+- The wrapper logs in through `POST /_open/auth` when a request gets
+  `401 Unauthorized`, stores the token, and repeats the request. This
+  happens on the first request and again whenever the token expires, so
+  long-running programs keep working.
+- Do not call `SetAuthentication` on the wrapped connection. It returns an
+  error.
+- A wrong password returns an error for which
+  `connection.IsCodeError(err, 401)` is true.
+
+### An existing JWT
+
+```go
+conn := connection.NewHttp2Connection(connection.DefaultHTTP2ConfigurationWrapper(ep, false))
+if err := conn.SetAuthentication(connection.NewHeaderAuth("Authorization", "bearer %s", token)); err != nil {
+	return nil, err
+}
+```
+
+- The token is used as is and is never refreshed. After it expires, every
+  request fails and `shared.IsUnauthorized(err)` is true.
+- A superuser token signed with the server's JWT secret is used the same
+  way. The driver does not create or sign tokens.
+- To refresh a token from your own source (a secret store, an identity
+  provider), use `WrapAuthentication`. The function runs on the first
+  `401` and on every later `401`:
+
+```go
+conn = connection.WrapAuthentication(func(ctx context.Context, c connection.Connection) (connection.Authentication, error) {
+	token, err := fetchToken(ctx) // your code
+	if err != nil {
+		return nil, err
+	}
+	return connection.NewHeaderAuth("Authorization", "bearer %s", token), nil
+})(conn)
+```
+
+Do not call `SetAuthentication` again on a connection that other goroutines
+use. It is not synchronized. Use `WrapAuthentication` instead.
+
+## Cluster
 
 ```go
 ep := connection.NewRoundRobinEndpoints([]string{
 	"https://coordinator-1:8529",
 	"https://coordinator-2:8529",
+	"https://coordinator-3:8529",
 })
-conn := connection.NewHttp2Connection(connection.DefaultHTTP2ConfigurationWrapper(ep, true))
-conn = connection.NewJWTAuthWrapper("root", "password")(conn) // fetches a JWT and refreshes it after a 401
-conn = connection.RetryOn503(conn, 5)                         // retry on 503 Service Unavailable
+conn := connection.NewHttp2Connection(connection.DefaultHTTP2ConfigurationWrapper(ep, false))
+conn = connection.NewJWTAuthWrapper("root", "password")(conn)
+conn = connection.RetryOn503(conn, 5) // retry on 503 Service Unavailable
 client := arangodb.NewClient(conn)
 ```
 
 - List coordinators only, never DB-Servers or Agents.
-- `NewRoundRobinEndpoints` spreads requests across the endpoints. For sticky
-  routing, use `connection.NewMaglevHashEndpoints`.
+- `NewRoundRobinEndpoints` spreads requests across the coordinators. For
+  sticky routing, use `connection.NewMaglevHashEndpoints`.
 - Wrappers are `func(Connection) Connection`, so they compose by wrapping.
-- To use a raw JWT you already have:
-  `conn.SetAuthentication(connection.NewHeaderAuth("Authorization", "bearer %s", token))`.
+- The application code is the same as for a single server. Sharding and
+  replication are options on databases, collections, and graphs. See
+  [data.md](data.md#cluster-sharding-and-replication).
+- `client.ServerRole(ctx)` returns `arangodb.ServerRoleCoordinator` in a
+  cluster. `client.Health(ctx)` lists all servers and their status.
 
 ## Connection pool
 
