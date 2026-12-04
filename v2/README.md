@@ -7,6 +7,18 @@ support makes the driver more efficient and faster.
 To get started, see the
 [Tutorial](https://docs.arangodb.com/stable/develop/drivers/go/).
 
+## For AI coding agents
+
+Usage skill for this module version: [skills/arangodb-go-driver-v2/SKILL.md](skills/arangodb-go-driver-v2/SKILL.md). Read it before writing code with `arangodb.NewClient`, `connection.NewHttp2Connection`, `NewBasicAuth`, `GetDatabase`, `CreateCollectionV2`, `CreateDocument`, `ImportDocuments`, `CreateGraph`, `EdgeDefinition`, `Query`, `ReadDocument` or `WithTransaction`.
+
+It lists the correct v2 APIs, common mistakes (such as v1 names like
+`client.Database` or `driver.NewClient`), and complete examples. From a project
+that depends on the driver, locate it with:
+
+```sh
+go mod download github.com/arangodb/go-driver/v2 && cat "$(go list -m -f '{{.Dir}}' github.com/arangodb/go-driver/v2)/skills/arangodb-go-driver-v2/SKILL.md"
+```
+
 ## Deprecation Notice
 
 From ArangoDB v3.12 onward, the VelocyStream (VST) protocol is not supported

@@ -28,7 +28,9 @@ import (
 	"github.com/arangodb/go-driver/v2/connection"
 )
 
-// ExampleNewClient shows how to create the simple client with a single endpoint
+// ExampleNewClient shows how to create the simple client with a single endpoint.
+// Usage skill for NewClient, GetDatabase, CreateCollection, CreateGraph, Query: skills/arangodb-go-driver-v2/SKILL.md
+// (in this module; covers databases, collections, graphs, queries and transactions).
 func ExampleNewClient() {
 	// Create an HTTP connection to the database
 	endpoint := connection.NewRoundRobinEndpoints([]string{"http://localhost:8529"})

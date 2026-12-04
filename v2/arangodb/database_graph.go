@@ -43,6 +43,12 @@ const (
 	EdgeDirectionOut EdgeDirection = "out"
 )
 
+// DatabaseGraph provides access to named graphs in a database.
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with CreateGraph, GraphDefinition, EdgeDefinition or graph traversals.
+// Its references include a complete program that creates collections, imports vertices and edges, creates a graph and traverses it. Print it with:
+//
+//	go mod download github.com/arangodb/go-driver/v2 && cat "$(go list -m -f '{{.Dir}}' github.com/arangodb/go-driver/v2)/skills/arangodb-go-driver-v2/SKILL.md"
 type DatabaseGraph interface {
 	// GetEdges returns inbound and outbound edge documents of a given vertex.
 	// Requires Edge collection name and vertex ID
