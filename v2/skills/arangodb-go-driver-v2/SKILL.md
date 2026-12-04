@@ -4,7 +4,8 @@ description: >-
   Write Go application code that uses the ArangoDB Go driver v2
   (module github.com/arangodb/go-driver/v2, packages arangodb, connection,
   arangodb/shared) against ArangoDB 3.12. Use when a Go program must connect
-  to ArangoDB, authenticate, create or open databases and collections, read
+  to ArangoDB (single server or cluster, TLS), authenticate with a password
+  or JWT, create or open databases and collections, read
   or write documents and edges, import JSON data, run AQL queries with bind
   parameters, iterate cursors, create named graphs and run graph traversals,
   use stream transactions, or handle ArangoDB errors. Not for the deprecated
@@ -131,8 +132,8 @@ func main() {
 
 | Task | Read |
 | --- | --- |
-| HTTP/1.1 vs HTTP/2, TLS, basic or JWT auth, clusters, retries, pooling | [references/connection.md](references/connection.md) |
-| Databases, collections, document CRUD, bulk create, import, errors | [references/data.md](references/data.md) |
+| HTTP/1.1 vs HTTP/2, TLS with a custom CA, basic auth, JWT (login, existing token, refresh), clusters, retries, pooling | [references/connection.md](references/connection.md) |
+| Databases, collections, sharding and replication, document CRUD, bulk create, import, errors | [references/data.md](references/data.md) |
 | AQL queries, cursors, batches, named graphs, traversals, transactions | [references/queries-graphs-transactions.md](references/queries-graphs-transactions.md) |
 | A complete program: load JSON, build a graph, traverse, print JSON | [references/example-graph-program.md](references/example-graph-program.md) |
 

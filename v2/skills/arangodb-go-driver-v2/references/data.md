@@ -61,6 +61,37 @@ func getOrCreateCollection(ctx context.Context, db arangodb.Database, name strin
 - Other calls: `db.Collections(ctx)`, `col.Remove(ctx)`, `col.Truncate(ctx)`,
   `col.Count(ctx)`.
 
+### Cluster: sharding and replication
+
+These options only matter in a cluster. A single server accepts and ignores
+them.
+
+```go
+col, err := db.CreateCollectionV2(ctx, "orders", &arangodb.CreateCollectionPropertiesV2{
+	NumberOfShards:    utils.NewType(3),
+	ReplicationFactor: utils.NewType(arangodb.ReplicationFactor(2)), // copies of each shard
+	WriteConcern:      utils.NewType(2),                             // copies that must confirm a write
+	ShardKeys:         utils.NewType([]string{"customer"}),          // default is _key
+})
+```
+
+- `WriteConcern` must not be higher than `ReplicationFactor`
+  (`shared.IsInvalidRequest(err)`), and `ReplicationFactor` must not be
+  higher than the number of DB-Servers.
+- With `ShardKeys` other than `_key`, the server generates every `_key`.
+  Creating or importing documents with your own `_key` fails with
+  `must not specify _key for this collection`. A single server accepts
+  such documents, so this only shows up in a cluster. Keep the default
+  shard key if your data has its own keys.
+- `col.Shards(ctx, true)` lists the shards and their servers.
+- Defaults for all collections of a database:
+
+```go
+db, err := client.CreateDatabase(ctx, "shop", &arangodb.CreateDatabaseOptions{
+	Options: arangodb.CreateDatabaseDefaultOptions{ReplicationFactor: 2, WriteConcern: 2},
+})
+```
+
 ## Single documents
 
 ```go
