@@ -109,8 +109,9 @@ func main() {
    `cursor.ReadDocument(ctx, &v)`. `v` can be a struct, a map, or a scalar
    (for `RETURN v._id`, read into a `string`).
 5. Multi-document calls (`CreateDocuments`, `ReadDocuments`, ...) return a
-   reader. Call `Read()` until `shared.IsNoMoreDocuments(err)`. Any other
-   error from `Read()` belongs to that one document only.
+   reader. Call `Read()` (or `Read(&doc)` for reads and deletes) until
+   `shared.IsNoMoreDocuments(err)`. Any other error from `Read()` belongs to
+   that one document only.
 6. Check errors with the `shared` helpers, not by comparing strings:
    `shared.IsNotFound(err)` (404) and `shared.IsConflict(err)` (409, for
    example a duplicate key or a name that already exists).
@@ -139,9 +140,11 @@ func main() {
    Pass `true` only for self-signed test certificates. More in
    [references/connection.md](references/connection.md#tls-with-a-custom-ca).
 10. To print query results as JSON, use `json.NewEncoder(os.Stdout)` with
-    `SetEscapeHTML(false)`. `json.Marshal` turns `<`, `>` and `&` into
-    `<`, `>` and `&` (for example in traversal paths built
-    with `" -> "`).
+    `SetEscapeHTML(false)`. By default, `encoding/json` escapes `<`, `>` and
+    `&` as Unicode sequences; `SetEscapeHTML(false)` keeps them literal.
+    With this setting, a traversal path such as `"Kerala -> Kochi"` retains
+    its literal `>` character. `json.Marshal` and `json.MarshalIndent`
+    always escape them and cannot turn this off.
 11. Pick the authentication by what you have. All three are in the
     `connection` package; details are in
     [references/connection.md](references/connection.md#authentication).

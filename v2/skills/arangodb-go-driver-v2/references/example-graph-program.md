@@ -138,8 +138,8 @@ func main() {
 		ids = append(ids, id)
 	}
 
-	// json.Encoder with SetEscapeHTML(false) keeps "<", ">" and "&" readable;
-	// json.Marshal would print them as <, > and &.
+	// json.Encoder with SetEscapeHTML(false) keeps "<", ">" and "&" literal.
+	// Encoding with HTML escaping enabled replaces them with Unicode sequences.
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(ids); err != nil { // prints ["companies/acme","people/bob"]
@@ -170,7 +170,9 @@ go run .
 
 Notes:
 - `log` writes to stderr, so stdout contains only the JSON array.
-- If `network.json` holds one document per line, use
-  `arangodb.ImportDocumentTypeDocuments`.
+- This program expects the collection-to-array JSON object shown above.
+  Importing newline-delimited documents requires changing the input-loading
+  code and using `arangodb.ImportDocumentTypeDocuments` (see
+  [data.md](data.md#bulk-import)).
 - If the existing collection types might be wrong, check them with
   `col.Properties(ctx)` (the `Type` field) before creating the graph.

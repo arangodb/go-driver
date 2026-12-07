@@ -37,7 +37,8 @@ _, err = cursor.ReadDocument(ctx, &n) // for "RETURN LENGTH(users)"
 
 ### Large results
 
-`QueryBatch` reads whole batches and can retry the last batch:
+`QueryBatch` reads whole batches. Process the initial batch before fetching
+the next one:
 
 ```go
 var batch []User
@@ -46,14 +47,21 @@ if err != nil {
 	return err
 }
 defer bc.Close()
-for bc.HasMoreBatches() {
+for {
+	// QueryBatch populates the first batch before returning.
+	fmt.Println("batch of", len(batch))
+	if !bc.HasMoreBatches() {
+		break
+	}
 	batch = nil
 	if err := bc.ReadNextBatch(ctx, &batch); err != nil {
 		return err
 	}
-	fmt.Println("batch of", len(batch))
 }
 ```
+
+To enable `RetryReadBatch`, set
+`Options: arangodb.QuerySubOptions{AllowRetry: true}` when creating the cursor.
 
 For a streaming cursor (results are computed lazily, and `Count()` is not
 available), set `Options: arangodb.QuerySubOptions{Stream: true}`.
@@ -124,9 +132,10 @@ if err := enc.Encode(ids); err != nil { // prints ["companies/acme","people/bob"
 ```
 
 To print results as JSON, use a `json.Encoder` with `SetEscapeHTML(false)`
-as above. `json.Marshal` escapes `<`, `>` and `&`, so a path such as
-`"Kerala -> Kochi"` would print as `"Kerala -> Kochi"`. That is still
-valid JSON, but it is not what users expect to see. Use
+as above. By default, `encoding/json` escapes `<`, `>` and `&` as Unicode
+sequences. With `SetEscapeHTML(false)`, a traversal path such as
+`"Kerala -> Kochi"` retains its literal `>` character. `json.Marshal` and
+`json.MarshalIndent` always escape them and cannot turn this off. Use
 `enc.SetIndent("", "  ")` for indented output.
 
 If an edge points to a vertex that does not exist, the traversal returns
@@ -148,8 +157,11 @@ err := db.WithTransaction(ctx, arangodb.TransactionCollections{Write: []string{"
 		if _, err := col.CreateDocument(ctx, User{Key: "gina", Name: "Gina"}); err != nil {
 			return err
 		}
-		_, err = t.Query(ctx, "FOR u IN users FILTER u._key == 'erin' REMOVE u IN users", nil)
-		return err
+		cursor, err := t.Query(ctx, "FOR u IN users FILTER u._key == 'erin' REMOVE u IN users", nil)
+		if err != nil {
+			return err
+		}
+		return cursor.Close()
 	})
 ```
 
