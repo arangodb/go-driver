@@ -30,6 +30,15 @@ import (
 	"golang.org/x/net/http2"
 )
 
+// DefaultHTTPConfigurationWrapper returns an HTTP/1.1 configuration for
+// endpoint. Its Transport is an *http.Transport. To trust a private CA, set
+//
+//	cfg.Transport.(*http.Transport).TLSClientConfig.RootCAs = pool
+//
+// before calling NewHttpConnection. Pass insecureSkipVerify true only for
+// self-signed test certificates.
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
 func DefaultHTTPConfigurationWrapper(endpoint Endpoint, insecureSkipVerify bool) HttpConfiguration {
 	mods := []Mod[HttpConfiguration]{
 		WithHTTPEndpoint(endpoint),
@@ -42,6 +51,18 @@ func DefaultHTTPConfigurationWrapper(endpoint Endpoint, insecureSkipVerify bool)
 	return New[HttpConfiguration](mods...)
 }
 
+// DefaultHTTP2ConfigurationWrapper returns an HTTP/2 configuration for
+// endpoint. http:// endpoints use cleartext HTTP/2 (h2c), https:// endpoints
+// use TLS. It panics if an endpoint is not an http:// or https:// URL, or if
+// http:// and https:// endpoints are mixed.
+// To trust a private CA, set
+//
+//	cfg.Transport.TLSClientConfig.RootCAs = pool
+//
+// before calling NewHttp2Connection. Pass insecureSkipVerify true only for
+// self-signed test certificates.
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
 func DefaultHTTP2ConfigurationWrapper(endpoint Endpoint, insecureSkipVerify bool) Http2Configuration {
 	if err := ValidateEndpointSchemes(endpoint); err != nil {
 		panic("connection: invalid endpoint configuration: " + err.Error())

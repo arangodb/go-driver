@@ -83,6 +83,18 @@ col, err := db.CreateCollectionV2(ctx, "orders", &arangodb.CreateCollectionPrope
   `must not specify _key for this collection`. A single server accepts
   such documents, so this only shows up in a cluster. Keep the default
   shard key if your data has its own keys.
+- Read the settings back with `col.Properties(ctx)`:
+
+```go
+p, err := col.Properties(ctx)
+if err != nil {
+	return err
+}
+// p.NumberOfShards (int), p.ReplicationFactor (arangodb.ReplicationFactor),
+// p.WriteConcern (int), p.ShardKeys ([]string)
+fmt.Println(p.NumberOfShards, int(p.ReplicationFactor), p.WriteConcern, p.ShardKeys)
+```
+
 - `col.Shards(ctx, true)` lists the shards and their servers.
 - Defaults for all collections of a database:
 
@@ -186,6 +198,14 @@ Document types:
 - `ImportDocumentTypeDocuments`: one JSON object per line.
 - `ImportDocumentTypeAuto`: let the server detect array or documents.
 - `ImportDocumentTypeTabular`: the first line is the header array.
+
+Options go in `ImportDocumentsWithOptions(ctx, data, docType, &arangodb.CollectionDocumentImportOptions{...})`:
+- `Complete: utils.NewType(true)`: fail the whole import on any error.
+- `Overwrite: utils.NewType(true)`: remove all documents of the collection
+  before the import (like `col.Truncate(ctx)` first).
+- `OnDuplicate`: what to do when a `_key` already exists
+  (`arangodb.ImportOnDuplicateError`, `ImportOnDuplicateUpdate`,
+  `ImportOnDuplicateReplace`, `ImportOnDuplicateIgnore`).
 
 To import data you already decoded into Go values, use `CreateDocuments`
 instead.
