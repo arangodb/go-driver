@@ -36,8 +36,10 @@ const (
 	QueryDetails                   = "details"
 )
 
-// CollectionDocumentDelete removes document(s) with given key(s) from the collection
-// https://docs.arangodb.com/stable/develop/http-api/documents/#remove-a-document
+// CollectionDocumentImport loads many documents from raw JSON in one request.
+// https://docs.arangodb.com/stable/develop/http-api/import/
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with ImportDocuments or ImportDocumentsWithOptions.
 type CollectionDocumentImport interface {
 
 	// ImportDocuments imports one or more documents into the collection.

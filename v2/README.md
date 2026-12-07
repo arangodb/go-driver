@@ -9,7 +9,7 @@ To get started, see the
 
 ## For AI coding agents
 
-Usage skill for this module version: [skills/arangodb-go-driver-v2/SKILL.md](skills/arangodb-go-driver-v2/SKILL.md). Read it before writing code with `arangodb.NewClient`, `connection.NewHttp2Connection`, `NewBasicAuth`, `GetDatabase`, `CreateCollectionV2`, `CreateDocument`, `ImportDocuments`, `CreateGraph`, `EdgeDefinition`, `Query`, `ReadDocument` or `WithTransaction`.
+Usage skill for this module version: [skills/arangodb-go-driver-v2/SKILL.md](skills/arangodb-go-driver-v2/SKILL.md). Read it before writing code with `arangodb.NewClient`, `connection.NewHttp2Connection`, `NewBasicAuth`, `NewJWTAuthWrapper`, `NewHeaderAuth` (an existing JWT), TLS with a private CA (`RootCAs`), cluster endpoints, `GetDatabase`, `CreateCollectionV2`, `CreateDocument`, `ImportDocuments`, `CreateGraph`, `EdgeDefinition`, `Query`, `ReadDocument` or `WithTransaction`.
 
 It lists the correct v2 APIs, common mistakes (such as v1 names like
 `client.Database` or `driver.NewClient`), and complete examples. From a project
