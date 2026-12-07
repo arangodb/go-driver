@@ -162,9 +162,58 @@ for {
 }
 ```
 
-The same reader pattern applies to `ReadDocuments`, `UpdateDocuments`,
-`ReplaceDocuments`, and `DeleteDocuments`. `reader.ReadAll()` returns
-`([]Response, []error)` in one call.
+`CreateDocuments`, `UpdateDocuments`, and `ReplaceDocuments` return readers
+with `Read()` and `ReadAll()` methods. `ReadAll()` returns the response slice
+and a parallel error slice.
+
+`ReadDocuments` and `DeleteDocuments` return readers whose methods require
+a destination: `Read(&doc)` for one response or `ReadAll(&docs)` for all
+remaining responses, where `docs` is a slice. For example:
+
+```go
+reader, err := users.ReadDocuments(ctx, []string{"carol", "dave"})
+if err != nil {
+	return err
+}
+var docs []User
+responses, errs := reader.ReadAll(&docs)
+for i, err := range errs {
+	if err != nil {
+		log.Printf("document failed: %v", err)
+		continue
+	}
+	fmt.Println(responses[i].Key, docs[i].Name)
+}
+```
+
+For `DeleteDocuments`, the destination receives only the metadata of each
+removed document (`_key`, `_id`, `_rev`); other fields stay empty. `Read`
+returns an `arangodb.CollectionDocumentDeleteResponse`, and `ReadAll` returns
+a slice of those beside the error slice.
+
+To get the removed documents themselves, use `DeleteDocumentsWithOptions`
+with `OldObject` set to a pointer (a non-pointer value leaves `Old` nil). Each
+response then carries its own copy in `Old`:
+
+```go
+reader, err := users.DeleteDocumentsWithOptions(ctx, []string{"carol", "dave"},
+	&arangodb.CollectionDocumentDeleteOptions{OldObject: &User{}})
+if err != nil {
+	return err
+}
+for {
+	var meta arangodb.DocumentMeta
+	resp, err := reader.Read(&meta)
+	if shared.IsNoMoreDocuments(err) {
+		break
+	}
+	if err != nil {
+		log.Printf("document failed: %v", err)
+		continue
+	}
+	fmt.Println("removed", resp.Key, resp.Old.(*User).Name)
+}
+```
 
 ## Edges
 
