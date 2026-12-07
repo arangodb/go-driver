@@ -25,7 +25,7 @@ import "net/http"
 // HttpConfiguration configures an HTTP/1.1 connection. Create it with
 // DefaultHTTPConfigurationWrapper.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
 type HttpConfiguration struct {
 	Authentication Authentication
 	Endpoint       Endpoint
@@ -62,7 +62,7 @@ func (h HttpConfiguration) GetContentType() string {
 // NewHttpConnection returns an HTTP/1.1 connection. Build config with
 // DefaultHTTPConfigurationWrapper.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
 func NewHttpConnection(config HttpConfiguration) Connection {
 	c := newHttpConnection(config.getTransport(), config.ContentType, config.Endpoint, config.ArangoDBConfig)
 

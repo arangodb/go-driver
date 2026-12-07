@@ -28,7 +28,7 @@ import (
 
 // DatabaseQuery runs, validates and explains AQL queries.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with Query, QueryBatch, BindVars or cursors.
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md (on GitHub: v2/skills/arangodb-go-driver-v2/SKILL.md) before writing code with Query, QueryBatch, BindVars or cursors.
 type DatabaseQuery interface {
 	// Query performs an AQL query, returning a cursor used to iterate over the returned documents.
 	// Note that the returned Cursor must always be closed to avoid holding on to resources in the server while they are no longer needed.

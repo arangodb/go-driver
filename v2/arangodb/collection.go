@@ -27,7 +27,7 @@ import (
 // Collection is a collection in a database: documents, indexes, Properties,
 // Count and Truncate.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with Collection, CreateDocument, ImportDocuments, Properties or Truncate.
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md (on GitHub: v2/skills/arangodb-go-driver-v2/SKILL.md) before writing code with Collection, CreateDocument, ImportDocuments, Properties or Truncate.
 type Collection interface {
 	Name() string
 	Database() Database

@@ -26,7 +26,7 @@ import (
 
 // Client is the entry point of the driver. Create it with NewClient.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with Client, NewClient, GetDatabase or CreateDatabase.
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md (on GitHub: v2/skills/arangodb-go-driver-v2/SKILL.md) before writing code with Client, NewClient, GetDatabase or CreateDatabase.
 // It is the usage guide for this exact driver version. Print it with:
 //
 //	go mod download github.com/arangodb/go-driver/v2 && cat "$(go list -m -f '{{.Dir}}' github.com/arangodb/go-driver/v2)/skills/arangodb-go-driver-v2/SKILL.md"

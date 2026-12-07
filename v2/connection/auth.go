@@ -27,7 +27,7 @@ package connection
 // NewJWTAuthWrapper to log in and refresh a JWT, or NewHeaderAuth for an
 // existing JWT.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with NewBasicAuth, NewJWTAuthWrapper, NewHeaderAuth or a JWT token.
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with NewBasicAuth, NewJWTAuthWrapper, NewHeaderAuth or a JWT token.
 type Authentication interface {
 	RequestModifier(r Request) error
 }

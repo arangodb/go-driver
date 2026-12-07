@@ -78,7 +78,7 @@ type RemoveGraphOptions struct {
 // GraphDefinition describes a named graph for CreateGraph: its edge
 // definitions and, in a cluster, the sharding of the collections it creates.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with CreateGraph, GraphDefinition or EdgeDefinition.
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md (on GitHub: v2/skills/arangodb-go-driver-v2/SKILL.md) before writing code with CreateGraph, GraphDefinition or EdgeDefinition.
 type GraphDefinition struct {
 	Name string `json:"name"`
 

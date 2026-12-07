@@ -29,7 +29,7 @@ import (
 )
 
 // ExampleNewClient shows how to create the simple client with a single endpoint.
-// Usage skill for NewClient, GetDatabase, CreateCollection, CreateGraph, Query: skills/arangodb-go-driver-v2/SKILL.md
+// Usage skill for NewClient, GetDatabase, CreateCollection, CreateGraph, Query: skills/arangodb-go-driver-v2/SKILL.md (on GitHub: v2/skills/arangodb-go-driver-v2/SKILL.md)
 // (in this module; covers databases, collections, graphs, queries and transactions).
 func ExampleNewClient() {
 	// Create an HTTP connection to the database

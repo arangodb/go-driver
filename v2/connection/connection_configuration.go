@@ -38,7 +38,7 @@ import (
 // before calling NewHttpConnection. Pass insecureSkipVerify true only for
 // self-signed test certificates.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
 func DefaultHTTPConfigurationWrapper(endpoint Endpoint, insecureSkipVerify bool) HttpConfiguration {
 	mods := []Mod[HttpConfiguration]{
 		WithHTTPEndpoint(endpoint),
@@ -62,7 +62,7 @@ func DefaultHTTPConfigurationWrapper(endpoint Endpoint, insecureSkipVerify bool)
 // before calling NewHttp2Connection. Pass insecureSkipVerify true only for
 // self-signed test certificates.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
 func DefaultHTTP2ConfigurationWrapper(endpoint Endpoint, insecureSkipVerify bool) Http2Configuration {
 	if err := ValidateEndpointSchemes(endpoint); err != nil {
 		panic("connection: invalid endpoint configuration: " + err.Error())

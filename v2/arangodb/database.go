@@ -26,7 +26,7 @@ import (
 
 // Database gives access to collections, documents, AQL queries, graphs, views and transactions of one database.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with Database, CreateCollectionV2, Query, CreateGraph or WithTransaction.
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md (on GitHub: v2/skills/arangodb-go-driver-v2/SKILL.md) before writing code with Database, CreateCollectionV2, Query, CreateGraph or WithTransaction.
 // It is the usage guide for this exact driver version and covers pitfalls that go doc does not show. Print it with:
 //
 //	go mod download github.com/arangodb/go-driver/v2 && cat "$(go list -m -f '{{.Dir}}' github.com/arangodb/go-driver/v2)/skills/arangodb-go-driver-v2/SKILL.md"
