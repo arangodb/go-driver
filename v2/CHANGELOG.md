@@ -1,7 +1,7 @@
 # Change Log
 
 ## [master](https://github.com/arangodb/go-driver/tree/master) (N/A)
-- Docs: ship a version-matched Agent Skill for writing applications with the driver in `skills/arangodb-go-driver-v2/` (included in the module download), and add `arangodb` package documentation with a getting-started example. The README, `examples/README.md`, the `arangodb` and `connection` package docs, and the `Client`, `Database`, `DatabaseGraph`, `NewClient`, `NewBasicAuth`, `NewJWTAuthWrapper`, `NewHeaderAuth` and `NewSSOAuthWrapper` docs point coding agents to the skill, with a command that prints it.
+- Docs: ship a version-matched Agent Skill for writing applications with the driver in `skills/arangodb-go-driver-v2/` (included in the module download), and add `arangodb` package documentation with a getting-started example. The README, `examples/README.md`, the `arangodb` and `connection` package docs, and the `Client`, `Database`, `DatabaseGraph`, `NewClient`, connection (`NewHttpConnection`, `NewHttp2Connection`, `DefaultHTTPConfigurationWrapper`, `DefaultHTTP2ConfigurationWrapper`) and authentication (`NewBasicAuth`, `NewJWTAuthWrapper`, `NewHeaderAuth`, `NewSSOAuthWrapper`) docs point coding agents to the skill, with a command that prints it.
 
 ## [2.5.0](https://github.com/arangodb/go-driver/tree/v2.5.0) (2026-12-17)
 - Switch to Go 1.26.12 to fix security issues in net/http and net/http/httputil (GO-2026-7052, GO-2026-7051, GO-2026-7049)

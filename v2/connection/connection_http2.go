@@ -24,6 +24,10 @@ import (
 	"golang.org/x/net/http2"
 )
 
+// Http2Configuration configures an HTTP/2 connection. Create it with
+// DefaultHTTP2ConfigurationWrapper.
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
 type Http2Configuration struct {
 	Authentication Authentication
 	Endpoint       Endpoint
@@ -51,8 +55,11 @@ func (h Http2Configuration) GetContentType() string {
 	return h.ContentType
 }
 
-// NewHttp2Connection
+// NewHttp2Connection returns an HTTP/2 connection. Build config with
+// DefaultHTTP2ConfigurationWrapper.
 // Warning: Ensure that VST is not enabled to avoid performance issues
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
 func NewHttp2Connection(config Http2Configuration) Connection {
 	c := newHttpConnection(config.getTransport(), config.ContentType, config.Endpoint, config.ArangoDBConfig)
 

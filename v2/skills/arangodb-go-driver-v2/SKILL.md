@@ -121,8 +121,23 @@ func main() {
    with the right types. Creating them first is fine. Graph traversals
    are plain AQL run through `db.Query`.
 9. `DefaultHTTP2ConfigurationWrapper(endpoint, insecureSkipVerify)`: an
-   `http://` endpoint uses cleartext HTTP/2 (h2c). For `https://`, pass
-   `true` only for self-signed test certificates.
+   `http://` endpoint uses cleartext HTTP/2 (h2c), `https://` uses TLS.
+   For a server certificate from a private CA, keep `insecureSkipVerify`
+   `false` and add the CA (an `*x509.CertPool` filled with
+   `AppendCertsFromPEM`) to the config before creating the connection:
+
+   ```go
+   cfg := connection.DefaultHTTP2ConfigurationWrapper(ep, false) // HTTP/2
+   cfg.Transport.TLSClientConfig.RootCAs = pool
+   conn := connection.NewHttp2Connection(cfg)
+
+   cfg1 := connection.DefaultHTTPConfigurationWrapper(ep, false) // HTTP/1.1
+   cfg1.Transport.(*http.Transport).TLSClientConfig.RootCAs = pool
+   conn1 := connection.NewHttpConnection(cfg1)
+   ```
+
+   Pass `true` only for self-signed test certificates. More in
+   [references/connection.md](references/connection.md#tls-with-a-custom-ca).
 10. To print query results as JSON, use `json.NewEncoder(os.Stdout)` with
     `SetEscapeHTML(false)`. `json.Marshal` turns `<`, `>` and `&` into
     `<`, `>` and `&` (for example in traversal paths built
@@ -137,6 +152,14 @@ func main() {
       `conn.SetAuthentication(connection.NewHeaderAuth("Authorization", "bearer %s", token))`.
       It is never refreshed. `NewSSOAuthWrapper` is only for servers set up
       for single sign-on.
+12. In a cluster, list every coordinator in `NewRoundRobinEndpoints` and wrap
+    the connection with `connection.RetryOn503(conn, 5)`. Set
+    `NumberOfShards`, `ReplicationFactor`
+    (`utils.NewType(arangodb.ReplicationFactor(2))`), `WriteConcern` and
+    `ShardKeys` in `CreateCollectionV2`, and read them back from
+    `col.Properties(ctx)`. With `ShardKeys` other than `_key`, documents must
+    not set their own `_key`. See
+    [references/data.md](references/data.md#cluster-sharding-and-replication).
 
 ## Common tasks
 

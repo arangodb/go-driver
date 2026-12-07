@@ -81,6 +81,10 @@ const (
 	RequestCompressionTypeDeflate CompressionType = "deflate"
 )
 
+// Connection is an HTTP/1.1 or HTTP/2 connection to ArangoDB, created with
+// NewHttpConnection or NewHttp2Connection and passed to arangodb.NewClient.
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with DefaultHTTP2ConfigurationWrapper, NewHttp2Connection, NewHttpConnection, TLS (RootCAs, private CA) or cluster endpoints.
 type Connection interface {
 	// NewRequest initializes Request object
 	NewRequest(method string, urls ...string) (Request, error)
