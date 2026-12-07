@@ -24,6 +24,10 @@ import (
 	"context"
 )
 
+// DatabaseCollection opens, creates, lists and checks collections of a
+// database.
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with GetCollection, CreateCollectionV2, CollectionExists, NumberOfShards, ReplicationFactor or ShardKeys.
 type DatabaseCollection interface {
 	// GetCollection opens a connection to an existing collection within the database.
 	// If no collection with given name exists, an NotFoundError is returned.

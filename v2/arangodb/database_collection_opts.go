@@ -24,7 +24,9 @@ import (
 	"github.com/arangodb/go-driver/v2/connection"
 )
 
-// CreateCollectionProperties contains options that customize the creating of a collection.
+// CreateCollectionPropertiesV2 contains options that customize the creating of a collection.
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with CreateCollectionV2, NumberOfShards, ReplicationFactor, WriteConcern or ShardKeys.
 type CreateCollectionPropertiesV2 struct {
 	// CacheEnabled set cacheEnabled option in collection properties
 	CacheEnabled *bool `json:"cacheEnabled,omitempty"`
