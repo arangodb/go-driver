@@ -163,8 +163,15 @@ func main() {
     `col.Properties(ctx)`. With `ShardKeys` other than `_key`, documents must
     not set their own `_key`. See
     [references/data.md](references/data.md#cluster-sharding-and-replication).
+13. `client.Version(ctx)` returns an `arangodb.VersionInfo`. Its `Version`
+    field has the type `arangodb.Version`, not `string`: use
+    `string(info.Version)` to print it or store it in a `string` field.
 
 ## Common tasks
+
+The rules above cover most programs. Open a reference file only when your
+task needs more than the rules give, and only the row that matches it. For
+example, JWT login needs only `connection.md`; do not read all four files.
 
 | Task | Read |
 | --- | --- |
