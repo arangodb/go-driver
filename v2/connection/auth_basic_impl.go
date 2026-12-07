@@ -30,7 +30,7 @@ import (
 // NewBasicAuth returns HTTP basic authentication that sends the username and
 // password with every request.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with NewBasicAuth, NewJWTAuthWrapper or NewHeaderAuth.
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with NewBasicAuth, NewJWTAuthWrapper or NewHeaderAuth.
 func NewBasicAuth(username, password string) Authentication {
 	auth := fmt.Sprintf("%s:%s", username, password)
 	encoded := base64.StdEncoding.EncodeToString([]byte(auth))

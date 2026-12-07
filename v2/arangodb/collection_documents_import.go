@@ -39,7 +39,7 @@ const (
 // CollectionDocumentImport loads many documents from raw JSON in one request.
 // https://docs.arangodb.com/stable/develop/http-api/import/
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with ImportDocuments or ImportDocumentsWithOptions.
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md (on GitHub: v2/skills/arangodb-go-driver-v2/SKILL.md) before writing code with ImportDocuments or ImportDocumentsWithOptions.
 type CollectionDocumentImport interface {
 
 	// ImportDocuments imports one or more documents into the collection.

@@ -45,7 +45,7 @@ const (
 
 // DatabaseGraph provides access to named graphs in a database.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with CreateGraph, GraphDefinition, EdgeDefinition or graph traversals.
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md (on GitHub: v2/skills/arangodb-go-driver-v2/SKILL.md) before writing code with CreateGraph, GraphDefinition, EdgeDefinition or graph traversals.
 // Its references include a complete program that creates collections, imports vertices and edges, creates a graph and traverses it. Print it with:
 //
 //	go mod download github.com/arangodb/go-driver/v2 && cat "$(go list -m -f '{{.Dir}}' github.com/arangodb/go-driver/v2)/skills/arangodb-go-driver-v2/SKILL.md"

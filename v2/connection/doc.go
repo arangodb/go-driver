@@ -23,7 +23,7 @@ Package connection provides the endpoints, HTTP/1.1 and HTTP/2 connections,
 authentication, and connection wrappers used by package
 [github.com/arangodb/go-driver/v2/arangodb].
 
-AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md before writing code with NewBasicAuth, NewJWTAuthWrapper, NewHeaderAuth, TLS or cluster endpoints.
+AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with NewBasicAuth, NewJWTAuthWrapper, NewHeaderAuth, TLS or cluster endpoints.
 
 Authentication:
 

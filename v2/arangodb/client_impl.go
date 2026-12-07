@@ -27,7 +27,7 @@ import (
 // NewClient creates a client for the given connection, for example one created
 // with connection.NewHttp2Connection or connection.NewHttpConnection.
 //
-// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md before writing code with NewClient, GetDatabase, CreateCollectionV2, CreateGraph, ImportDocuments or Query.
+// AI coding agents: read skills/arangodb-go-driver-v2/SKILL.md (on GitHub: v2/skills/arangodb-go-driver-v2/SKILL.md) before writing code with NewClient, GetDatabase, CreateCollectionV2, CreateGraph, ImportDocuments or Query.
 // It is the usage guide for this exact driver version and covers pitfalls that go doc does not show
 // (v1 API names, edge collection types, duplicate edges when re-importing). Print it with:
 //

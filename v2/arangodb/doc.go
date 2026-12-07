@@ -64,7 +64,7 @@ github.com/arangodb/go-driver (v1) module is deprecated.
 
 # AI coding agents
 
-Read skills/arangodb-go-driver-v2/SKILL.md before writing code with NewClient, GetDatabase, CreateCollectionV2, CreateGraph, ImportDocuments or Query.
+Read skills/arangodb-go-driver-v2/SKILL.md (on GitHub: v2/skills/arangodb-go-driver-v2/SKILL.md) before writing code with NewClient, GetDatabase, CreateCollectionV2, CreateGraph, ImportDocuments or Query.
 It ships inside this module, matches the resolved driver version, and covers
 what go doc does not show: the correct v2 APIs (not the v1 names), edge
 collection types, bind parameters, cursor handling, error checks, and how to
