@@ -11,7 +11,8 @@ import (
 
 A client is built in three steps: endpoints, then a connection, then
 `arangodb.NewClient(conn)`. Create the client once and share it. It is safe
-for concurrent use.
+for concurrent use, except while a JWT wrapper renews its token (see
+[Changing authentication](#changing-authentication)).
 
 ## HTTP/2 (recommended)
 
@@ -114,6 +115,11 @@ client := arangodb.NewClient(conn)
   `401 Unauthorized`, stores the token, and repeats the request. This
   happens on the first request and again whenever the token expires, so
   long-running programs keep working.
+- Exception: `ReadDocuments` and `DeleteDocuments` (many documents at once)
+  do not trigger the login. If one of them is the first request, or runs
+  right after the token expired, it fails and `shared.IsUnauthorized(err)` is
+  true. Make any other call first (for example `client.Version(ctx)`), and on
+  that error make one other call and retry.
 - Do not call `SetAuthentication` on the wrapped connection. It returns an
   error.
 - A wrong password returns an error for which
@@ -134,7 +140,8 @@ if err := conn.SetAuthentication(connection.NewHeaderAuth("Authorization", "bear
   way. The driver does not create or sign tokens.
 - To refresh a token from your own source (a secret store, an identity
   provider), use `WrapAuthentication`. The function runs on the first
-  `401` and on every later `401`:
+  `401` and on every later `401`, with the same exception for
+  `ReadDocuments` and `DeleteDocuments` as the JWT wrapper:
 
 ```go
 conn = connection.WrapAuthentication(func(ctx context.Context, c connection.Connection) (connection.Authentication, error) {
@@ -146,8 +153,17 @@ conn = connection.WrapAuthentication(func(ctx context.Context, c connection.Conn
 })(conn)
 ```
 
-Do not call `SetAuthentication` again on a connection that other goroutines
-use. It is not synchronized. Use `WrapAuthentication` instead.
+### Changing authentication
+
+Changing the authentication of a connection is not synchronized with
+requests that are running at the same time. This covers `SetAuthentication`
+and the token renewal done by `NewJWTAuthWrapper` and `WrapAuthentication`.
+
+- Set basic auth or an existing JWT once, before sharing the connection.
+- If several goroutines share a connection with `NewJWTAuthWrapper` or
+  `WrapAuthentication`, a renewal can race with their requests. Run requests
+  on that connection one at a time, or give each goroutine its own
+  connection.
 
 ## Cluster
 

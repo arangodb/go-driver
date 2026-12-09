@@ -40,6 +40,10 @@ import (
 // on the first request and again whenever the token expires. Do not call
 // SetAuthentication on the wrapped connection.
 //
+// Limitations: ReadDocuments and DeleteDocuments return the 401 as an error
+// without logging in; make another call first. The token renewal is not
+// synchronized with requests that other goroutines run on the same connection.
+//
 // AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with NewBasicAuth, NewJWTAuthWrapper or NewHeaderAuth.
 func NewJWTAuthWrapper(username, password string) Wrapper {
 	// Getter runs only after HTTP 401 (see wrapAuthentication.reAuth). Always

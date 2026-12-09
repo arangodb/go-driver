@@ -29,7 +29,9 @@ Authentication:
 
   - [NewBasicAuth]: username and password, sent with every request.
   - [NewJWTAuthWrapper]: logs in with username and password to get a JWT,
-    and logs in again when the token expires.
+    and logs in again when the token expires. ReadDocuments and
+    DeleteDocuments do not trigger the login, and the renewal is not
+    synchronized with concurrent requests on the same connection.
   - [NewHeaderAuth]: an existing JWT, for example
     NewHeaderAuth("Authorization", "bearer %s", token). It is never refreshed.
 
