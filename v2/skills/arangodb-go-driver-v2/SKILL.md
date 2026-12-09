@@ -75,8 +75,9 @@ func main() {
 		log.Fatal(err)
 	}
 
-	cursor, err := db.Query(ctx, "FOR c IN @@col LIMIT 10 RETURN c", &arangodb.QueryOptions{
-		BindVars: map[string]interface{}{"@col": "users"},
+	// Needs no collection, so it runs on a fresh server.
+	cursor, err := db.Query(ctx, "FOR i IN 1..@n RETURN { n: i, square: i * i }", &arangodb.QueryOptions{
+		BindVars: map[string]interface{}{"n": 3},
 	})
 	if err != nil {
 		log.Fatal(err)
