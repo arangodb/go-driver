@@ -10,6 +10,8 @@ description: >-
   for Make, Kubernetes, or Toxiproxy suites. Not a guide to using the driver
   in an application. Out of scope for the deprecated v1 root module unless a
   shared Makefile or CI change is required.
+metadata:
+  internal: true
 ---
 
 # Go driver v2 and v3 development
