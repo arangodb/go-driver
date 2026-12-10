@@ -309,7 +309,9 @@ func (j *httpConnection) stream(ctx context.Context, req *httpRequest) (*httpRes
 		req.AddHeader("Accept", j.contentType)
 	}
 
-	if auth := j.GetAuthentication(); auth != nil {
+	auth := j.GetAuthentication()
+	recordAuthentication(ctx, auth)
+	if auth != nil {
 		if err := auth.RequestModifier(req); err != nil {
 			return nil, nil, errors.WithStack(err)
 		}

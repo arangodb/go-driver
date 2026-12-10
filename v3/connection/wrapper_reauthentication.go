@@ -24,7 +24,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"reflect"
 	"sync"
 
 	"github.com/pkg/errors"
@@ -51,50 +50,68 @@ type wrapAuthentication struct {
 	lock sync.Mutex
 	// generation counts successful logins.
 	generation uint64
-	// sent maps a request that is in progress to the generation of the token
-	// that was put on it. A request without an entry was sent without a token.
-	// Only pointer requests are tracked (see trackKey).
-	sent sync.Map
 }
 
-// loginAuth is the authentication that the wrapper puts on the connection after
-// a login. It records which login produced the token of each request.
+// loginAuth identifies the login that supplied an authentication snapshot.
 type loginAuth struct {
 	Authentication
 	generation uint64
-	sent       *sync.Map
+	owner      *wrapAuthentication
 }
 
-func (a *loginAuth) RequestModifier(r Request) error {
-	if key, ok := trackKey(r); ok {
-		a.sent.Store(key, a.generation)
-	}
-	return a.Authentication.RequestModifier(r)
+type authenticationCallKey struct{}
+
+// authenticationCall follows a logical call through wrappers that replace its
+// request. Its lifetime belongs to the call context, and it retains no requests.
+// Connections that do not record their authentication leave known false.
+type authenticationCall struct {
+	owner      *wrapAuthentication
+	lock       sync.Mutex
+	generation uint64
+	known      bool
 }
 
-// trackKey returns the map key for request. Only pointers are used: they are
-// always valid map keys and keep their identity when passed on. Request is a
-// public interface, and a custom implementation may be a value type that
-// cannot be a map key, such as a struct with a slice field.
-func trackKey(request Request) (interface{}, bool) {
-	if v := reflect.ValueOf(request); v.Kind() == reflect.Pointer {
-		return request, true
+func (w *wrapAuthentication) trackCall(ctx context.Context) (context.Context, *authenticationCall) {
+	call := &authenticationCall{owner: w}
+	return context.WithValue(contextOrBackground(ctx), authenticationCallKey{}, call), call
+}
+
+func (c *authenticationCall) snapshot() (uint64, bool) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	return c.generation, c.known
+}
+
+// recordAuthentication records the exact snapshot selected by the transport,
+// including a known absence of authentication while another call logs in.
+func recordAuthentication(ctx context.Context, auth Authentication) {
+	if ctx == nil {
+		return
 	}
-	return nil, false
+	call, ok := ctx.Value(authenticationCallKey{}).(*authenticationCall)
+	if !ok {
+		return
+	}
+	call.lock.Lock()
+	defer call.lock.Unlock()
+	call.generation, call.known = 0, auth == nil
+	if a, ok := auth.(*loginAuth); ok && a.owner == call.owner {
+		call.generation, call.known = a.generation, true
+	}
 }
 
 // Do performs the request. On 401 Unauthorized it logs in and repeats the
 // request once. The server does not run a request that it rejects with 401,
 // so repeating it cannot apply a write twice.
 func (w *wrapAuthentication) Do(ctx context.Context, request Request, output interface{}, allowedStatusCodes ...int) (Response, error) {
-	defer w.forget(request)
+	ctx, call := w.trackCall(ctx)
 
 	r, err := w.Connection.Do(ctx, request, output, allowedStatusCodes...)
 	if !isUnauthorized(r, err) {
 		return r, err
 	}
 
-	sent, known := w.sentGeneration(request)
+	sent, known := call.snapshot()
 	if err := w.reAuth(ctx, sent, known); err != nil {
 		return nil, err
 	}
@@ -118,7 +135,7 @@ func isUnauthorized(r Response, err error) bool {
 // It returns the response and body reader to read the data from there.
 // The caller is responsible to free the response body.
 func (w *wrapAuthentication) Stream(ctx context.Context, request Request) (Response, io.ReadCloser, error) {
-	defer w.forget(request)
+	ctx, call := w.trackCall(ctx)
 
 	r, body, err := w.Connection.Stream(ctx, request)
 	if err != nil {
@@ -133,33 +150,12 @@ func (w *wrapAuthentication) Stream(ctx context.Context, request Request) (Respo
 		body.Close()
 	}
 
-	sent, known := w.sentGeneration(request)
+	sent, known := call.snapshot()
 	if err := w.reAuth(ctx, sent, known); err != nil {
 		return nil, nil, err
 	}
 
 	return w.Connection.Stream(ctx, request)
-}
-
-// sentGeneration returns the login generation of the token that request was
-// sent with, or 0 if it was sent without a token. known is false if the request
-// is not tracked; then the token it was sent with is unknown.
-func (w *wrapAuthentication) sentGeneration(request Request) (generation uint64, known bool) {
-	key, ok := trackKey(request)
-	if !ok {
-		return 0, false
-	}
-	if g, ok := w.sent.Load(key); ok {
-		return g.(uint64), true
-	}
-	return 0, true
-}
-
-// forget removes the tracking entry of a finished request.
-func (w *wrapAuthentication) forget(request Request) {
-	if key, ok := trackKey(request); ok {
-		w.sent.Delete(key)
-	}
 }
 
 // reAuth logs in again if the rejected token came from the latest login, if
@@ -187,17 +183,18 @@ func (w *wrapAuthentication) reAuth(ctx context.Context, sent uint64, known bool
 
 	w.generation++
 	if a != nil {
-		a = &loginAuth{Authentication: a, generation: w.generation, sent: &w.sent}
+		a = &loginAuth{Authentication: a, generation: w.generation, owner: w}
 	}
 	return w.Connection.SetAuthentication(a)
 }
 
 // GetAuthentication returns the authentication from the latest login.
 func (w *wrapAuthentication) GetAuthentication() Authentication {
-	if a, ok := w.Connection.GetAuthentication().(*loginAuth); ok {
+	auth := w.Connection.GetAuthentication()
+	if a, ok := auth.(*loginAuth); ok {
 		return a.Authentication
 	}
-	return w.Connection.GetAuthentication()
+	return auth
 }
 
 func (w *wrapAuthentication) SetAuthentication(_ Authentication) error {
