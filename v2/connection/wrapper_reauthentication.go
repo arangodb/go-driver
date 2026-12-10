@@ -176,7 +176,9 @@ func (w *wrapAuthentication) reAuth(ctx context.Context, sent uint64, known bool
 		return err
 	}
 
-	a, err := w.getter(ctx, w.Connection)
+	loginCtx := context.WithValue(ctx, keyAsyncRequest, false)
+	loginCtx = context.WithValue(loginCtx, keyAsyncID, nil)
+	a, err := w.getter(loginCtx, w.Connection)
 	if err != nil {
 		return err
 	}
