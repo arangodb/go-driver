@@ -3,6 +3,8 @@
 ## [master](https://github.com/arangodb/go-driver/tree/master) (N/A)
 - Switch to Go 1.26.12 to fix security issues in net/http and net/http/httputil (GO-2026-7052, GO-2026-7051, GO-2026-7049)
 - Bump golang.org/x/net to v0.64.0 to fix the same trailer and IDNA CPU usage issues (GO-2026-7052, GO-2026-7051). golang.org/x/text moves to v0.44.0 and golang.org/x/sys to v0.50.0 with it.
+- Fix: `NewJWTAuthWrapper` and `WrapAuthentication` now log in again and repeat the request when a call gets HTTP 401 and its allowed status codes do not include 401, for example `ReadDocuments` and `DeleteDocuments`. Before, these calls returned the 401 as an `ArangoError` without logging in, both on the first request and after the token expired.
+- Fix: token renewal by `NewJWTAuthWrapper` and `WrapAuthentication` is now safe with concurrent requests on the same connection. The connection's authentication is guarded by a lock, and requests that get 401 at the same time share one login.
 - Switch to Go 1.26.11 to fix the HTTP/1 MaxBytesReader header race in net/http (GO-2026-6859, CVE-2026-97054)
 - Bump golang.org/x/net to v0.62.0 to fix the HTML parser denial of service (CVE-2026-78661). golang.org/x/text moves to v0.43.0 and golang.org/x/sys to v0.49.0 with it.
 - Switch to Go 1.26.10 to distrust compromised eMudhra intermediate certificates in crypto/x509 (GO-2026-6809, CVE-2026-111943)
