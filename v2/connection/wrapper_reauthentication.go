@@ -126,7 +126,7 @@ func (w *wrapAuthentication) Do(ctx context.Context, request Request, output int
 // error, r may hold a nil response.
 func isUnauthorized(r Response, err error) bool {
 	if err != nil {
-		return shared.IsUnauthorized(err)
+		return shared.IsUnauthorized(err) && (r == nil || r.Code() == http.StatusUnauthorized)
 	}
 	return r != nil && r.Code() == http.StatusUnauthorized
 }
