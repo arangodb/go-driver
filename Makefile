@@ -90,6 +90,10 @@ ifndef DBCONTAINER
 	DBCONTAINER := $(TESTCONTAINER)-db
 endif 
 
+# ArangoDB 4.0 refuses to start when the JWT secret is shorter than 32 bytes.
+# 3.12 accepts this value, so v2 and v3 auth jobs share it.
+TEST_JWT_SECRET := go-driver-integration-jwt-secret
+
 ifeq ("$(TEST_AUTH)", "none")
 	ARANGOENV := -e ARANGO_NO_AUTH=1
 	TEST_AUTHENTICATION :=
@@ -104,7 +108,7 @@ else ifeq ("$(TEST_AUTH)", "jwt")
 	TEST_AUTHENTICATION := jwt:root:rootpw
 	GOBUILDTAGS += auth
 	TESTS := $(REPOPATH)/test
-	JWTSECRET := testing
+	JWTSECRET := $(TEST_JWT_SECRET)
 	JWTSECRETFILE := "${TMPDIR}/${TESTCONTAINER}-jwtsecret"
 	ARANGOVOL := -v "$(JWTSECRETFILE):/jwtsecret"
 	ARANGOARGS := --server.jwt-secret=/jwtsecret
@@ -119,19 +123,19 @@ TEST_ENDPOINTS := http://127.0.0.1:7001
 
 TESTS := $(REPOPATH)/test
 ifeq ("$(TEST_AUTH)", "rootpw")
-	CLUSTERENV := JWTSECRET=testing
-	TEST_JWTSECRET := testing
+	CLUSTERENV := JWTSECRET=$(TEST_JWT_SECRET)
+	TEST_JWTSECRET := $(TEST_JWT_SECRET)
 	TEST_AUTHENTICATION := basic:root:
 endif
 ifeq ("$(TEST_AUTH)", "jwt")
-	CLUSTERENV := JWTSECRET=testing
-	TEST_JWTSECRET := testing
+	CLUSTERENV := JWTSECRET=$(TEST_JWT_SECRET)
+	TEST_JWTSECRET := $(TEST_JWT_SECRET)
 	TEST_AUTHENTICATION := jwt:root:
 endif
 ifeq ("$(TEST_AUTH)", "jwtsuper")
-	CLUSTERENV := JWTSECRET=testing
-	TEST_JWTSECRET := testing
-	TEST_AUTHENTICATION := super:testing
+	CLUSTERENV := JWTSECRET=$(TEST_JWT_SECRET)
+	TEST_JWTSECRET := $(TEST_JWT_SECRET)
+	TEST_AUTHENTICATION := super:$(TEST_JWT_SECRET)
 endif
 ifeq ("$(TEST_SSL)", "auto")
 	CLUSTERENV := SSL=auto $(CLUSTERENV)
