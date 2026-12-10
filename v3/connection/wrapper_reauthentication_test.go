@@ -101,6 +101,11 @@ func newJWTTestServer(t *testing.T) *jwtTestServer {
 			return
 		}
 
+		if r.Method == http.MethodPut && r.URL.Path == "/_api/job/42" {
+			_, _ = w.Write([]byte(`{"count":42}`))
+			return
+		}
+
 		var keys []string
 		if r.Method == http.MethodPut {
 			if err := json.NewDecoder(r.Body).Decode(&keys); err != nil {
@@ -527,5 +532,103 @@ func TestWrapAuthentication_Stream(t *testing.T) {
 			require.Equal(t, 1, stream([]string{"alice"}))
 			require.Equal(t, 2, s.logins())
 		})
+	}
+}
+
+// snapshotConnection installs authentication just after returning the old value,
+// modeling a login that completes between successive reads.
+type snapshotConnection struct {
+	Connection
+	auth  Authentication
+	next  Authentication
+	reads int
+}
+
+func (c *snapshotConnection) GetAuthentication() Authentication {
+	c.reads++
+	auth := c.auth
+	c.auth = c.next
+	return auth
+}
+
+func TestWrapAuthentication_GetAuthenticationSnapshot(t *testing.T) {
+	auth := NewHeaderAuth("Authorization", "bearer token")
+	inner := &snapshotConnection{next: &loginAuth{Authentication: auth}}
+	conn := WrapAuthentication(nil)(inner)
+	require.Nil(t, conn.GetAuthentication())
+	require.Equal(t, 1, inner.reads)
+	require.Equal(t, auth, conn.GetAuthentication())
+}
+
+func TestWrapAuthentication_AsyncRequestReplacement(t *testing.T) {
+	for _, useHTTP2 := range []bool{false, true} {
+		t.Run(fmt.Sprintf("HTTP2=%t", useHTTP2), func(t *testing.T) {
+			s := newJWTTestServer(t)
+			var base Connection
+			endpoint := NewRoundRobinEndpoints([]string{s.srv.URL})
+			if useHTTP2 {
+				config := DefaultHTTP2ConfigurationWrapper(endpoint, false)
+				config.ContentType = ApplicationJSON
+				base = NewHttp2Connection(config)
+			} else {
+				base = NewHttpConnection(HttpConfiguration{Endpoint: endpoint, ContentType: ApplicationJSON})
+			}
+			// Supply tokens directly so this test isolates polling request replacement.
+			conn := WrapAuthentication(func(context.Context, Connection) (Authentication, error) {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				s.authCalls++
+				s.accepted = fmt.Sprintf("token-%d", s.authCalls)
+				return NewHeaderAuth("Authorization", "bearer %s", s.accepted), nil
+			})(NewConnectionAsyncWrapper(base))
+			ctx := WithAsyncID(context.Background(), "42")
+			for i := 1; i <= 3; i++ {
+				s.rotate()
+				var out countResponse
+				resp, err := CallWithChecks(ctx, conn, http.MethodGet, NewUrl("_api", "version"), &out, []int{http.StatusOK})
+				require.NoError(t, err)
+				require.Equal(t, http.StatusOK, resp.Code())
+				require.Equal(t, 42, out.Count)
+				require.Equal(t, i, s.logins())
+			}
+
+			// Calls sharing a caller context must track their own token snapshot.
+			s.rotate()
+			var wg sync.WaitGroup
+			errs := make(chan error, 20)
+			for i := 0; i < cap(errs); i++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					var out countResponse
+					_, err := CallWithChecks(ctx, conn, http.MethodGet, NewUrl("_api", "version"), &out, []int{http.StatusOK})
+					errs <- err
+				}()
+			}
+			wg.Wait()
+			close(errs)
+			for err := range errs {
+				require.NoError(t, err)
+			}
+			require.Equal(t, 4, s.logins())
+		})
+	}
+}
+
+func TestWrapAuthentication_CustomConnectionUnknownGeneration(t *testing.T) {
+	inner := &customConnection{codes: []int{http.StatusUnauthorized, http.StatusOK, http.StatusUnauthorized, http.StatusOK}}
+	logins := 0
+	conn := WrapAuthentication(func(context.Context, Connection) (Authentication, error) {
+		logins++
+		return noopAuth{}, nil
+	})(inner)
+	// A custom connection need not participate in the HTTP transport's tracking,
+	// even when its request is a pointer. Unknown must not mean unauthenticated.
+	req := &valueRequest{}
+	for i := 1; i <= 2; i++ {
+		resp, err := conn.Do(context.Background(), req, nil)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, resp.Code())
+		require.Equal(t, i, logins)
 	}
 }
