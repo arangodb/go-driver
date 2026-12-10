@@ -1,6 +1,7 @@
 # Change Log
 
 ## [master](https://github.com/arangodb/go-driver/tree/master) (N/A)
+- Docs: include a version-matched Agent Skill for Go driver v2 applications in `skills/arangodb-go-driver-v2/`, with examples and discovery pointers in the README, examples, package documentation, and API comments. Add `arangodb` package documentation with a getting-started example.
 
 ## [2.4.2](https://github.com/arangodb/go-driver/tree/v2.4.2) (2026-11-26)
 - Switch to Go 1.26.11 to fix the HTTP/1 MaxBytesReader header race in net/http (GO-2026-6859, CVE-2026-97054)
