@@ -62,9 +62,9 @@ func Test_NewHttpConnection_RedirectConfiguration(t *testing.T) {
 
 func Test_httpConnection_Decoder(t *testing.T) {
 	tests := map[string]struct {
-		contentType string
-		conn        httpConnection
-		wantDecoder Decoder
+		contentType     string
+		connContentType string
+		wantDecoder     Decoder
 	}{
 		"JSON response decoder": {
 			contentType: ApplicationJSON,
@@ -75,16 +75,12 @@ func Test_httpConnection_Decoder(t *testing.T) {
 			wantDecoder: getBytesDecoder(),
 		},
 		"JSON HTTP connection decoder": {
-			conn: httpConnection{
-				contentType: ApplicationJSON,
-			},
-			wantDecoder: getJsonDecoder(),
+			connContentType: ApplicationJSON,
+			wantDecoder:     getJsonDecoder(),
 		},
 		"Bytes HTTP connection decoder": {
-			conn: httpConnection{
-				contentType: PlainText,
-			},
-			wantDecoder: getBytesDecoder(),
+			connContentType: PlainText,
+			wantDecoder:     getBytesDecoder(),
 		},
 		"default decoder": {
 			wantDecoder: getJsonDecoder(),
@@ -93,7 +89,8 @@ func Test_httpConnection_Decoder(t *testing.T) {
 
 	for testName, test := range tests {
 		t.Run(testName, func(t *testing.T) {
-			decoder := test.conn.Decoder(test.contentType)
+			conn := &httpConnection{contentType: test.connContentType}
+			decoder := conn.Decoder(test.contentType)
 
 			require.NotNil(t, decoder)
 			assert.Equal(t, test.wantDecoder, decoder)
