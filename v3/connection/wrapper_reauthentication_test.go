@@ -34,6 +34,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
+
+	"github.com/arangodb/go-driver/v3/arangodb/shared"
 )
 
 // jwtTestServer accepts only the most recently issued token. Other requests get
@@ -103,6 +105,12 @@ func newJWTTestServer(t *testing.T) *jwtTestServer {
 
 		if r.Method == http.MethodPut && r.URL.Path == "/_api/job/42" {
 			_, _ = w.Write([]byte(`{"count":42}`))
+			return
+		}
+
+		if r.Header.Get(ArangoHeaderAsyncKey) == ArangoHeaderAsyncValue {
+			w.Header().Set(ArangoHeaderAsyncIDKey, "42")
+			w.WriteHeader(http.StatusAccepted)
 			return
 		}
 
@@ -630,5 +638,86 @@ func TestWrapAuthentication_CustomConnectionUnknownGeneration(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, resp.Code())
 		require.Equal(t, i, logins)
+	}
+}
+
+// unauthorizedOutput fails to decode with an ArangoError that has code 401,
+// as a custom UnmarshalJSON may do with a successful response.
+type unauthorizedOutput struct{}
+
+func (*unauthorizedOutput) UnmarshalJSON([]byte) error {
+	return shared.ArangoError{HasError: true, Code: http.StatusUnauthorized, ErrorNum: 11, ErrorMessage: "decoded 401"}
+}
+
+func TestWrapAuthentication_DecodeErrorOnSuccessDoesNotRepeat(t *testing.T) {
+	var mu sync.Mutex
+	var logins, writes int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.HasSuffix(r.URL.Path, "/_open/auth") {
+			logins++
+			_, _ = w.Write([]byte(`{"jwt":"token"}`))
+			return
+		}
+		writes++
+		_, _ = w.Write([]byte(`{"count":1}`))
+	}))
+	t.Cleanup(srv.Close)
+	conn := NewJWTAuthWrapper("root", "passwd")(NewHttpConnection(HttpConfiguration{
+		Endpoint:    NewRoundRobinEndpoints([]string{srv.URL}),
+		ContentType: ApplicationJSON,
+	}))
+
+	var out unauthorizedOutput
+	resp, err := CallWithChecks(context.Background(), conn, http.MethodPost, NewUrl("_api", "document", "users"), &out,
+		[]int{http.StatusOK}, WithBody(map[string]string{"_key": "alice"}))
+	require.Error(t, err)
+	require.True(t, shared.IsUnauthorized(err), "the decoding error must reach the caller")
+	require.NotNil(t, resp)
+	require.Equal(t, http.StatusOK, resp.Code())
+	mu.Lock()
+	defer mu.Unlock()
+	require.Equal(t, 1, writes, "a write that succeeded must not be repeated")
+	require.Equal(t, 0, logins)
+}
+
+func TestWrapAuthentication_AsyncLoginIsNotAsync(t *testing.T) {
+	for _, useHTTP2 := range []bool{false, true} {
+		t.Run(fmt.Sprintf("HTTP2=%t", useHTTP2), func(t *testing.T) {
+			s := newJWTTestServer(t)
+			endpoint := NewRoundRobinEndpoints([]string{s.srv.URL})
+			var base Connection
+			if useHTTP2 {
+				config := DefaultHTTP2ConfigurationWrapper(endpoint, false)
+				config.ContentType = ApplicationJSON
+				base = NewHttp2Connection(config)
+			} else {
+				base = NewHttpConnection(HttpConfiguration{Endpoint: endpoint, ContentType: ApplicationJSON})
+			}
+			// The real JWT getter: its POST /_open/auth goes through the async wrapper.
+			conn := NewJWTAuthWrapper("root", "passwd")(NewConnectionAsyncWrapper(base))
+
+			// Polling a job: the login must stay a POST to /_open/auth.
+			pollCtx := WithAsyncID(context.Background(), "42")
+			for i := 1; i <= 2; i++ {
+				s.rotate()
+				var out countResponse
+				resp, err := CallWithChecks(pollCtx, conn, http.MethodGet, NewUrl("_api", "version"), &out, []int{http.StatusOK})
+				require.NoError(t, err)
+				require.Equal(t, http.StatusOK, resp.Code())
+				require.Equal(t, 42, out.Count, "the repeated request must still poll the job")
+				require.Equal(t, i, s.logins())
+			}
+
+			// Starting a job: the login must not be sent as an async job.
+			s.rotate()
+			_, err := CallWithChecks(WithAsync(context.Background()), conn, http.MethodGet, NewUrl("_api", "version"), nil, []int{http.StatusOK})
+			id, ok := IsAsyncJobInProgress(err)
+			require.True(t, ok, "expected a job in progress, got %v", err)
+			require.Equal(t, "42", id)
+			require.Equal(t, 3, s.logins())
+		})
 	}
 }

@@ -1,6 +1,7 @@
 # Change Log
 
 ## [master](https://github.com/arangodb/go-driver/tree/master) (N/A)
+- Fix: authentication login requests no longer inherit async job flags, allowing JWT renewal during async job submission and polling.
 - Fix: `NewJWTAuthWrapper` and `WrapAuthentication` now log in again and repeat the request when a call gets HTTP 401 and its allowed status codes do not include 401, for example `ReadDocuments` and `DeleteDocuments`. Before, these calls returned the 401 as an `ArangoError` without logging in, both on the first request and after the token expired.
 - Fix: token renewal by `NewJWTAuthWrapper` and `WrapAuthentication` is now safe with concurrent requests on the same connection. The connection's authentication is guarded by a lock, and requests that get 401 at the same time share one login.
 
