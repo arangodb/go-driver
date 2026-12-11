@@ -27,6 +27,8 @@ import (
 	"sync"
 
 	"github.com/pkg/errors"
+
+	"github.com/arangodb/go-driver/v2/arangodb/shared"
 )
 
 type AuthenticationGetter func(ctx context.Context, conn Connection) (Authentication, error)
@@ -44,30 +46,100 @@ type wrapAuthentication struct {
 	getter AuthenticationGetter
 	Connection
 
+	// lock guards generation and serializes logins.
 	lock sync.Mutex
+	// generation counts successful logins.
+	generation uint64
 }
 
+// loginAuth identifies the login that supplied an authentication snapshot.
+type loginAuth struct {
+	Authentication
+	generation uint64
+	owner      *wrapAuthentication
+}
+
+type authenticationCallKey struct{}
+
+// authenticationCall follows a logical call through wrappers that replace its
+// request. Its lifetime belongs to the call context, and it retains no requests.
+// Connections that do not record their authentication leave known false.
+type authenticationCall struct {
+	owner      *wrapAuthentication
+	lock       sync.Mutex
+	generation uint64
+	known      bool
+}
+
+func (w *wrapAuthentication) trackCall(ctx context.Context) (context.Context, *authenticationCall) {
+	call := &authenticationCall{owner: w}
+	return context.WithValue(contextOrBackground(ctx), authenticationCallKey{}, call), call
+}
+
+func (c *authenticationCall) snapshot() (uint64, bool) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	return c.generation, c.known
+}
+
+// recordAuthentication records the exact snapshot selected by the transport,
+// including a known absence of authentication while another call logs in.
+func recordAuthentication(ctx context.Context, auth Authentication) {
+	if ctx == nil {
+		return
+	}
+	call, ok := ctx.Value(authenticationCallKey{}).(*authenticationCall)
+	if !ok {
+		return
+	}
+	call.lock.Lock()
+	defer call.lock.Unlock()
+	call.generation, call.known = 0, auth == nil
+	if a, ok := auth.(*loginAuth); ok && a.owner == call.owner {
+		call.generation, call.known = a.generation, true
+	}
+}
+
+// Do performs the request. On 401 Unauthorized it logs in and repeats the
+// request once. The server does not run a request that it rejects with 401,
+// so repeating it cannot apply a write twice.
 func (w *wrapAuthentication) Do(ctx context.Context, request Request, output interface{}, allowedStatusCodes ...int) (Response, error) {
+	ctx, call := w.trackCall(ctx)
+
 	r, err := w.Connection.Do(ctx, request, output, allowedStatusCodes...)
-	if err != nil {
+	if !isUnauthorized(r, err) {
 		return r, err
 	}
 
-	if r.Code() != http.StatusUnauthorized {
-		return r, err
-	}
-
-	if err := w.reAuth(ctx); err != nil {
+	sent, known := call.snapshot()
+	if err := w.reAuth(ctx, sent, known); err != nil {
 		return nil, err
 	}
 
 	return w.Connection.Do(ctx, request, output, allowedStatusCodes...)
 }
 
+// isUnauthorized reports whether the server rejected a request with
+// 401 Unauthorized. Do returns the 401 as an error when allowedStatusCodes do
+// not include it (for example in ReadDocuments and DeleteDocuments), and as a
+// response without an error otherwise. When a response is present, its status
+// decides: Do also returns decoding errors with a successful response, and the
+// server has then already run the request, so an ArangoError with code 401 from
+// a custom UnmarshalJSON must not repeat it. After a network error, r may hold a
+// nil response.
+func isUnauthorized(r Response, err error) bool {
+	if err != nil {
+		return shared.IsUnauthorized(err) && (r == nil || r.Code() == http.StatusUnauthorized)
+	}
+	return r != nil && r.Code() == http.StatusUnauthorized
+}
+
 // Stream performs HTTP request.
 // It returns the response and body reader to read the data from there.
 // The caller is responsible to free the response body.
 func (w *wrapAuthentication) Stream(ctx context.Context, request Request) (Response, io.ReadCloser, error) {
+	ctx, call := w.trackCall(ctx)
+
 	r, body, err := w.Connection.Stream(ctx, request)
 	if err != nil {
 		return nil, nil, err
@@ -81,30 +153,57 @@ func (w *wrapAuthentication) Stream(ctx context.Context, request Request) (Respo
 		body.Close()
 	}
 
-	if err := w.reAuth(ctx); err != nil {
+	sent, known := call.snapshot()
+	if err := w.reAuth(ctx, sent, known); err != nil {
 		return nil, nil, err
 	}
 
 	return w.Connection.Stream(ctx, request)
 }
 
-func (w *wrapAuthentication) reAuth(ctx context.Context) error {
+// reAuth logs in again if the rejected token came from the latest login, if
+// the connection has no token, or if the token of the request is unknown
+// (known is false). If a newer login has succeeded since, the caller only
+// repeats its request with the new token.
+func (w *wrapAuthentication) reAuth(ctx context.Context, sent uint64, known bool) error {
 	w.lock.Lock()
 	defer w.lock.Unlock()
 
+	if known && sent != w.generation && w.Connection.GetAuthentication() != nil {
+		return nil
+	}
+
+	// The connection has no token while the login runs, and keeps none if the
+	// login fails: every request that then gets 401 logs in again.
 	if err := w.Connection.SetAuthentication(nil); err != nil {
 		return err
 	}
 
-	if a, err := w.getter(ctx, w.Connection); err != nil {
+	// The login is a separate call. It must not inherit async flags, or
+	// AsyncConnectionWrapper turns it into a job poll or an async job. It must
+	// not record its authentication in the record of the call being repeated.
+	loginCtx := context.WithValue(ctx, keyAsyncRequest, false)
+	loginCtx = context.WithValue(loginCtx, keyAsyncID, nil)
+	loginCtx = context.WithValue(loginCtx, authenticationCallKey{}, nil)
+	a, err := w.getter(loginCtx, w.Connection)
+	if err != nil {
 		return err
-	} else {
-		if err := w.Connection.SetAuthentication(a); err != nil {
-			return err
-		}
 	}
 
-	return nil
+	w.generation++
+	if a != nil {
+		a = &loginAuth{Authentication: a, generation: w.generation, owner: w}
+	}
+	return w.Connection.SetAuthentication(a)
+}
+
+// GetAuthentication returns the authentication from the latest login.
+func (w *wrapAuthentication) GetAuthentication() Authentication {
+	auth := w.Connection.GetAuthentication()
+	if a, ok := auth.(*loginAuth); ok {
+		return a.Authentication
+	}
+	return auth
 }
 
 func (w *wrapAuthentication) SetAuthentication(_ Authentication) error {

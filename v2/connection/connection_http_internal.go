@@ -34,6 +34,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -149,7 +150,10 @@ type httpConnection struct {
 
 	transport http.RoundTripper
 
-	endpoint       Endpoint
+	endpoint Endpoint
+	// authLock guards authentication: SetAuthentication and the token renewal
+	// of NewJWTAuthWrapper can change it while requests are running.
+	authLock       sync.RWMutex
 	authentication Authentication
 	contentType    string
 
@@ -159,10 +163,14 @@ type httpConnection struct {
 }
 
 func (j *httpConnection) GetAuthentication() Authentication {
+	j.authLock.RLock()
+	defer j.authLock.RUnlock()
 	return j.authentication
 }
 
 func (j *httpConnection) SetAuthentication(a Authentication) error {
+	j.authLock.Lock()
+	defer j.authLock.Unlock()
 	j.authentication = a
 	return nil
 }
@@ -301,7 +309,9 @@ func (j *httpConnection) stream(ctx context.Context, req *httpRequest) (*httpRes
 		req.AddHeader("Accept", j.contentType)
 	}
 
-	if auth := j.authentication; auth != nil {
+	auth := j.GetAuthentication()
+	recordAuthentication(ctx, auth)
+	if auth != nil {
 		if err := auth.RequestModifier(req); err != nil {
 			return nil, nil, errors.WithStack(err)
 		}
