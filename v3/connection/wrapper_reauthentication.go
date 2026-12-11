@@ -122,8 +122,11 @@ func (w *wrapAuthentication) Do(ctx context.Context, request Request, output int
 // isUnauthorized reports whether the server rejected a request with
 // 401 Unauthorized. Do returns the 401 as an error when allowedStatusCodes do
 // not include it (for example in ReadDocuments and DeleteDocuments), and as a
-// response without an error otherwise. Check the error first: after a network
-// error, r may hold a nil response.
+// response without an error otherwise. When a response is present, its status
+// decides: Do also returns decoding errors with a successful response, and the
+// server has then already run the request, so an ArangoError with code 401 from
+// a custom UnmarshalJSON must not repeat it. After a network error, r may hold a
+// nil response.
 func isUnauthorized(r Response, err error) bool {
 	if err != nil {
 		return shared.IsUnauthorized(err) && (r == nil || r.Code() == http.StatusUnauthorized)
@@ -176,7 +179,13 @@ func (w *wrapAuthentication) reAuth(ctx context.Context, sent uint64, known bool
 		return err
 	}
 
-	a, err := w.getter(ctx, w.Connection)
+	// The login is a separate call. It must not inherit async flags, or
+	// AsyncConnectionWrapper turns it into a job poll or an async job. It must
+	// not record its authentication in the record of the call being repeated.
+	loginCtx := context.WithValue(ctx, keyAsyncRequest, false)
+	loginCtx = context.WithValue(loginCtx, keyAsyncID, nil)
+	loginCtx = context.WithValue(loginCtx, authenticationCallKey{}, nil)
+	a, err := w.getter(loginCtx, w.Connection)
 	if err != nil {
 		return err
 	}
