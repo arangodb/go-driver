@@ -651,10 +651,11 @@ func (*unauthorizedOutput) UnmarshalJSON([]byte) error {
 
 func TestWrapAuthentication_DecodeErrorOnSuccessDoesNotRepeat(t *testing.T) {
 	for _, useHTTP2 := range []bool{false, true} {
-		for _, useRetry := range []bool{false, true} {
-			t.Run(fmt.Sprintf("HTTP2=%t/RetryOn503=%t", useHTTP2, useRetry), func(t *testing.T) {
+		for _, wrapper := range []string{"direct", "retry", "async"} {
+			t.Run(fmt.Sprintf("HTTP2=%t/%s", useHTTP2, wrapper), func(t *testing.T) {
 				var mu sync.Mutex
-				var logins, writes int
+				var logins, requests int
+				var method, path string
 				srv := httptest.NewServer(h2c.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("Content-Type", "application/json")
 					mu.Lock()
@@ -664,7 +665,13 @@ func TestWrapAuthentication_DecodeErrorOnSuccessDoesNotRepeat(t *testing.T) {
 						_, _ = w.Write([]byte(`{"jwt":"token"}`))
 						return
 					}
-					writes++
+					requests++
+					method, path = r.Method, r.URL.Path
+					if wrapper == "async" && requests > 1 {
+						w.WriteHeader(http.StatusNotFound)
+						_, _ = w.Write([]byte(`{"error":true,"code":404,"errorMessage":"job result already consumed"}`))
+						return
+					}
 					_, _ = w.Write([]byte(`{"count":1}`))
 				}), &http2.Server{}))
 				t.Cleanup(srv.Close)
@@ -677,19 +684,28 @@ func TestWrapAuthentication_DecodeErrorOnSuccessDoesNotRepeat(t *testing.T) {
 				} else {
 					base = NewHttpConnection(HttpConfiguration{Endpoint: endpoint, ContentType: ApplicationJSON})
 				}
-				if useRetry {
+				ctx := context.Background()
+				switch wrapper {
+				case "retry":
 					base = RetryOn503(base, 2)
+				case "async":
+					base = NewConnectionAsyncWrapper(base)
+					ctx = WithAsyncID(ctx, "42")
 				}
 				conn := NewJWTAuthWrapper("root", "passwd")(base)
 
 				var out unauthorizedOutput
-				resp, err := CallWithChecks(context.Background(), conn, http.MethodPost, NewUrl("_api", "document", "users"), &out,
+				resp, err := CallWithChecks(ctx, conn, http.MethodPost, NewUrl("_api", "document", "users"), &out,
 					[]int{http.StatusOK}, WithBody(map[string]string{"_key": "alice"}))
 				require.Error(t, err)
 				require.True(t, shared.IsUnauthorized(err), "the decoding error must reach the caller")
 				mu.Lock()
 				defer mu.Unlock()
-				require.Equal(t, 1, writes, "a write that succeeded must not be repeated")
+				require.Equal(t, 1, requests, "a successful request must not be repeated")
+				if wrapper == "async" {
+					require.Equal(t, http.MethodPut, method)
+					require.Equal(t, "/_api/job/42", path)
+				}
 				require.Equal(t, 0, logins)
 				require.NotNil(t, resp)
 				require.Equal(t, http.StatusOK, resp.Code())

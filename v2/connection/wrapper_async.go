@@ -54,7 +54,9 @@ func (a *AsyncConnectionWrapper) Do(ctx context.Context, request Request, output
 
 		resp, err := a.Connection.Do(ctx, req, output, allowedStatusCodes...)
 		if err != nil {
-			return nil, err
+			// Preserve the status so a decoding error cannot trigger another
+			// authenticated fetch of an already-consumed job result.
+			return resp, err
 		}
 
 		switch resp.Code() {
