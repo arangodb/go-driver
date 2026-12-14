@@ -128,6 +128,12 @@ func (w *wrapAuthentication) Do(ctx context.Context, request Request, output int
 // a custom UnmarshalJSON must not repeat it. After a network error, r may hold a
 // nil response.
 func isUnauthorized(r Response, err error) bool {
+	// The HTTP transport returns a typed-nil response when no response was
+	// received, including local encoding and authentication modifier errors.
+	// Such errors are not server rejections, even if they carry code 401.
+	if resp, ok := r.(*httpResponse); ok && resp == nil {
+		return false
+	}
 	if err != nil {
 		return shared.IsUnauthorized(err) && (r == nil || r.Code() == http.StatusUnauthorized)
 	}

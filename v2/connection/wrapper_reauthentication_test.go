@@ -231,6 +231,69 @@ func TestWrapAuthentication_NetworkErrorDoesNotLogIn(t *testing.T) {
 	require.Equal(t, 0, s.logins())
 }
 
+type unauthorizedInput struct {
+	err error
+}
+
+func (i unauthorizedInput) MarshalJSON() ([]byte, error) { return nil, i.err }
+
+func (i unauthorizedInput) RequestModifier(Request) error { return i.err }
+
+func TestWrapAuthentication_PreSendUnauthorizedErrorDoesNotLogIn(t *testing.T) {
+	// HTTP/2 streams the body, so its MarshalJSON errors occur during sending.
+	for _, tc := range []struct {
+		useHTTP2 bool
+		source   string
+	}{
+		{false, "MarshalJSON"},
+		{false, "RequestModifier"},
+		{true, "RequestModifier"},
+	} {
+		useHTTP2, source := tc.useHTTP2, tc.source
+		t.Run(fmt.Sprintf("HTTP2=%t/%s", useHTTP2, source), func(t *testing.T) {
+			var mu sync.Mutex
+			var requests int
+			srv := httptest.NewServer(h2c.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				requests++
+				mu.Unlock()
+				w.WriteHeader(http.StatusInternalServerError)
+			}), &http2.Server{}))
+			t.Cleanup(srv.Close)
+			endpoint := NewRoundRobinEndpoints([]string{srv.URL})
+			var base Connection
+			if useHTTP2 {
+				config := DefaultHTTP2ConfigurationWrapper(endpoint, false)
+				config.ContentType = ApplicationJSON
+				base = NewHttp2Connection(config)
+			} else {
+				base = NewHttpConnection(HttpConfiguration{Endpoint: endpoint, ContentType: ApplicationJSON})
+			}
+			original := shared.ArangoError{HasError: true, Code: http.StatusUnauthorized, ErrorMessage: "pre-send 401"}
+			var input interface{}
+			if source == "MarshalJSON" {
+				input = unauthorizedInput{err: original}
+			} else {
+				require.NoError(t, base.SetAuthentication(unauthorizedInput{err: original}))
+			}
+			var logins int
+			conn := WrapAuthentication(func(context.Context, Connection) (Authentication, error) {
+				logins++
+				return nil, original
+			})(base)
+			require.NotPanics(t, func() {
+				_, err := CallWithChecks(context.Background(), conn, http.MethodPost, NewUrl("_api", "document", "users"), nil,
+					[]int{http.StatusCreated}, WithBody(input))
+				require.ErrorIs(t, err, original, "the original pre-send error must reach the caller")
+			})
+			require.Zero(t, logins, "a local error must not trigger authentication")
+			mu.Lock()
+			defer mu.Unlock()
+			require.Zero(t, requests, "a local error must not send any request")
+		})
+	}
+}
+
 func TestWrapAuthentication_ConcurrentRequestsShareOneLogin(t *testing.T) {
 	s := newJWTTestServer(t)
 	conn := s.connection()
