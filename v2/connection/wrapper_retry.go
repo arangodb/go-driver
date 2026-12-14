@@ -63,11 +63,9 @@ func (w retryWrapper) Do(ctx context.Context, request Request, output interface{
 			continue
 		}
 
-		if err == nil {
-			return r, nil
-		}
-
-		return nil, err
+		// Preserve the response on errors so outer wrappers can distinguish
+		// a server rejection from a decoding error after a successful write.
+		return r, err
 	}
 
 	return r, err

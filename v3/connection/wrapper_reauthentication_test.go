@@ -650,37 +650,52 @@ func (*unauthorizedOutput) UnmarshalJSON([]byte) error {
 }
 
 func TestWrapAuthentication_DecodeErrorOnSuccessDoesNotRepeat(t *testing.T) {
-	var mu sync.Mutex
-	var logins, writes int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		mu.Lock()
-		defer mu.Unlock()
-		if strings.HasSuffix(r.URL.Path, "/_open/auth") {
-			logins++
-			_, _ = w.Write([]byte(`{"jwt":"token"}`))
-			return
-		}
-		writes++
-		_, _ = w.Write([]byte(`{"count":1}`))
-	}))
-	t.Cleanup(srv.Close)
-	conn := NewJWTAuthWrapper("root", "passwd")(NewHttpConnection(HttpConfiguration{
-		Endpoint:    NewRoundRobinEndpoints([]string{srv.URL}),
-		ContentType: ApplicationJSON,
-	}))
+	for _, useHTTP2 := range []bool{false, true} {
+		for _, useRetry := range []bool{false, true} {
+			t.Run(fmt.Sprintf("HTTP2=%t/RetryOn503=%t", useHTTP2, useRetry), func(t *testing.T) {
+				var mu sync.Mutex
+				var logins, writes int
+				srv := httptest.NewServer(h2c.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					mu.Lock()
+					defer mu.Unlock()
+					if strings.HasSuffix(r.URL.Path, "/_open/auth") {
+						logins++
+						_, _ = w.Write([]byte(`{"jwt":"token"}`))
+						return
+					}
+					writes++
+					_, _ = w.Write([]byte(`{"count":1}`))
+				}), &http2.Server{}))
+				t.Cleanup(srv.Close)
+				endpoint := NewRoundRobinEndpoints([]string{srv.URL})
+				var base Connection
+				if useHTTP2 {
+					config := DefaultHTTP2ConfigurationWrapper(endpoint, false)
+					config.ContentType = ApplicationJSON
+					base = NewHttp2Connection(config)
+				} else {
+					base = NewHttpConnection(HttpConfiguration{Endpoint: endpoint, ContentType: ApplicationJSON})
+				}
+				if useRetry {
+					base = RetryOn503(base, 2)
+				}
+				conn := NewJWTAuthWrapper("root", "passwd")(base)
 
-	var out unauthorizedOutput
-	resp, err := CallWithChecks(context.Background(), conn, http.MethodPost, NewUrl("_api", "document", "users"), &out,
-		[]int{http.StatusOK}, WithBody(map[string]string{"_key": "alice"}))
-	require.Error(t, err)
-	require.True(t, shared.IsUnauthorized(err), "the decoding error must reach the caller")
-	require.NotNil(t, resp)
-	require.Equal(t, http.StatusOK, resp.Code())
-	mu.Lock()
-	defer mu.Unlock()
-	require.Equal(t, 1, writes, "a write that succeeded must not be repeated")
-	require.Equal(t, 0, logins)
+				var out unauthorizedOutput
+				resp, err := CallWithChecks(context.Background(), conn, http.MethodPost, NewUrl("_api", "document", "users"), &out,
+					[]int{http.StatusOK}, WithBody(map[string]string{"_key": "alice"}))
+				require.Error(t, err)
+				require.True(t, shared.IsUnauthorized(err), "the decoding error must reach the caller")
+				mu.Lock()
+				defer mu.Unlock()
+				require.Equal(t, 1, writes, "a write that succeeded must not be repeated")
+				require.Equal(t, 0, logins)
+				require.NotNil(t, resp)
+				require.Equal(t, http.StatusOK, resp.Code())
+			})
+		}
+	}
 }
 
 func TestWrapAuthentication_AsyncLoginIsNotAsync(t *testing.T) {
