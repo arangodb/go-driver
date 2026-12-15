@@ -435,7 +435,7 @@ EOF
 
 	if [ "${ENABLE_DATABASE_EXTRA_FEATURES:-}" = "true" ]; then
 		cat <<EOF
-${indent}  - --database.extended-names-databases=true
+${indent}  - --database.extended-names=true
 ${indent}  - --http.compress-response-threshold=1
 ${indent}  - --http.handle-content-encoding-for-unauthenticated-requests=true
 EOF

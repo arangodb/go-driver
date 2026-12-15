@@ -45,7 +45,7 @@ func TestGetDatabase(t *testing.T) {
 	})
 }
 
-// --database.extended-names-databases=true are enabled by default in 3.12
+// --database.extended-names=true are enabled by default in 3.12
 func TestDatabaseNameUnicode(t *testing.T) {
 	Wrap(t, func(t *testing.T, c arangodb.Client) {
 		withContextT(t, defaultTestTimeout, func(ctx context.Context, _ testing.TB) {
