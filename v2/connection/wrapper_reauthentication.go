@@ -28,8 +28,6 @@ import (
 	"sync"
 
 	"github.com/pkg/errors"
-
-	"github.com/arangodb/go-driver/v2/arangodb/shared"
 )
 
 type AuthenticationGetter func(ctx context.Context, conn Connection) (Authentication, error)
@@ -108,7 +106,7 @@ func (w *wrapAuthentication) Do(ctx context.Context, request Request, output int
 	ctx, call := w.trackCall(ctx)
 
 	r, err := w.Connection.Do(ctx, request, output, allowedStatusCodes...)
-	if !isUnauthorized(r, err) {
+	if !isUnauthorized(r) {
 		return r, err
 	}
 
@@ -121,31 +119,25 @@ func (w *wrapAuthentication) Do(ctx context.Context, request Request, output int
 }
 
 // isUnauthorized reports whether the server rejected a request with
-// 401 Unauthorized. Do returns the 401 as an error when allowedStatusCodes do
-// not include it (for example in ReadDocuments and DeleteDocuments), and as a
-// response without an error otherwise. When a response is present, its status
-// decides: Do also returns decoding errors with a successful response, and the
-// server has then already run the request, so an ArangoError with code 401 from
-// a custom UnmarshalJSON must not repeat it. After a network error, r may hold a
-// nil response. A fetched async job result carries the x-arango-async-id header
-// and the status of the job, not a rejection of the fetch: fetching it again
-// would find no result, so it is never repeated.
-func isUnauthorized(r Response, err error) bool {
-	// The HTTP transport returns a typed-nil response when no response was
-	// received, including local encoding and authentication modifier errors.
-	// Such errors are not server rejections, even if they carry code 401.
-	if resp, ok := r.(*httpResponse); ok && resp == nil {
+// 401 Unauthorized. Only a received response proves that, and its status
+// decides, whatever the error. Do returns the 401 as an error when
+// allowedStatusCodes do not include it (for example in ReadDocuments and
+// DeleteDocuments), and as a response without an error otherwise. Do also
+// returns decoding errors with a successful response: the server has then
+// already run the request, so it must not be repeated, even if the error
+// carries code 401. Without a response no rejection is known, so network
+// errors, local encoding or authentication errors, and errors from wrappers
+// that drop the response are returned as they are, even with code 401. A
+// fetched async job result carries the x-arango-async-id header and the status
+// of the job, not a rejection of the fetch: fetching it again would find no
+// result, so it is never repeated.
+func isUnauthorized(r Response) bool {
+	// The HTTP transport returns a typed-nil *httpResponse when no response was
+	// received. Another Response implementation may do the same, and its Code
+	// method can panic on a nil receiver.
+	if r == nil || isNilPointer(r) {
 		return false
 	}
-	// Another Response implementation may also be a typed nil, whose Code
-	// method can panic; treat it as no response.
-	if r == nil || isNilPointer(r) {
-		return shared.IsUnauthorized(err)
-	}
-	// A received response decides by its status, whatever the error: a 401
-	// whose body cannot be decoded into the output still needs a login, and a
-	// 2xx with a decoding error must not be repeated. A fetched async job
-	// result carries x-arango-async-id and is never fetched again.
 	return r.Code() == http.StatusUnauthorized && r.Header(ArangoHeaderAsyncIDKey) == ""
 }
 

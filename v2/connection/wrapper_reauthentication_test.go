@@ -897,29 +897,41 @@ type nilPointerResponse struct {
 
 func (r *nilPointerResponse) Code() int { return r.code }
 
-type nilPointerConnection struct {
+type noResponseConnection struct {
 	customConnection
+	typedNil bool
+	err      error
 }
 
-func (c *nilPointerConnection) Do(context.Context, Request, interface{}, ...int) (Response, error) {
-	var resp *nilPointerResponse
-	return resp, shared.ArangoError{HasError: true, Code: http.StatusUnauthorized, ErrorMessage: "no response"}
+func (c *noResponseConnection) Do(context.Context, Request, interface{}, ...int) (Response, error) {
+	if c.typedNil {
+		var resp *nilPointerResponse
+		return resp, c.err
+	}
+	return nil, c.err
 }
 
-// A typed-nil response of another Response implementation, returned with an
-// error, must not panic in isUnauthorized.
-func TestWrapAuthentication_TypedNilCustomResponseDoesNotPanic(t *testing.T) {
-	var logins int
-	conn := WrapAuthentication(func(context.Context, Connection) (Authentication, error) {
-		logins++
-		return noopAuth{}, nil
-	})(&nilPointerConnection{})
+// Without a response, an error with code 401 is not a server rejection: it can
+// be a local error, or a wrapper may have dropped the response of a request the
+// server already ran. It must be returned without a login or a repeat. A
+// typed-nil response of another Response implementation must not panic.
+func TestWrapAuthentication_NoResponse401ErrorDoesNotLogIn(t *testing.T) {
+	for _, typedNil := range []bool{false, true} {
+		t.Run(fmt.Sprintf("typedNil=%t", typedNil), func(t *testing.T) {
+			original := shared.ArangoError{HasError: true, Code: http.StatusUnauthorized, ErrorMessage: "no response"}
+			var logins int
+			conn := WrapAuthentication(func(context.Context, Connection) (Authentication, error) {
+				logins++
+				return noopAuth{}, nil
+			})(&noResponseConnection{typedNil: typedNil, err: original})
 
-	require.NotPanics(t, func() {
-		_, err := conn.Do(context.Background(), nil, nil)
-		require.Error(t, err)
-	})
-	require.Equal(t, 1, logins, "with no response, a 401 error still logs in, as before")
+			require.NotPanics(t, func() {
+				_, err := conn.Do(context.Background(), nil, nil)
+				require.ErrorIs(t, err, original)
+			})
+			require.Zero(t, logins)
+		})
+	}
 }
 
 // The stored result of an async job can itself have status 401, for example
