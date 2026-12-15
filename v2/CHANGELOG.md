@@ -1,6 +1,8 @@
 # Change Log
 
 ## [master](https://github.com/arangodb/go-driver/tree/master) (N/A)
+- Switch to Go 1.26.12 to fix security issues in net/http and net/http/httputil (GO-2026-7052, GO-2026-7051, GO-2026-7049)
+- Bump golang.org/x/net to v0.64.0 to fix the same trailer and IDNA CPU usage issues (GO-2026-7052, GO-2026-7051). golang.org/x/text moves to v0.44.0 and golang.org/x/sys to v0.50.0 with it.
 
 ## [2.4.2](https://github.com/arangodb/go-driver/tree/v2.4.2) (2026-11-26)
 - Switch to Go 1.26.11 to fix the HTTP/1 MaxBytesReader header race in net/http (GO-2026-6859, CVE-2026-97054)
