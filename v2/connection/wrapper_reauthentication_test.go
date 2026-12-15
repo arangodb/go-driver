@@ -39,7 +39,7 @@ import (
 )
 
 // jwtTestServer accepts only the most recently issued token. Other requests get
-// 401 Unauthorized with an ArangoDB error body. A PUT echoes the number of keys
+// 401 Unauthorized with the error body of the ArangoDB authentication layer. A PUT echoes the number of keys
 // in its JSON array body, like a bulk read of documents.
 type jwtTestServer struct {
 	mu        sync.Mutex
@@ -99,7 +99,7 @@ func newJWTTestServer(t *testing.T) *jwtTestServer {
 				rejected <- r.URL.Path
 			}
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"error":true,"errorMessage":"not authorized to execute this request","code":401,"errorNum":401}`))
+			_, _ = w.Write([]byte(`{"code":401,"error":true,"errorMessage":"User not authenticated","errorNum":11}`))
 			return
 		}
 
@@ -205,7 +205,7 @@ func TestWrapAuthentication_RetriesOnlyOnce(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(`{"error":true,"errorMessage":"not authorized","code":401,"errorNum":401}`))
+		_, _ = w.Write([]byte(`{"code":401,"error":true,"errorMessage":"User not authenticated","errorNum":11}`))
 	}))
 	defer srv.Close()
 
@@ -835,7 +835,7 @@ func TestWrapAuthentication_401WithDecodeErrorLogsIn(t *testing.T) {
 		}
 		if r.Header.Get("Authorization") != "bearer good" {
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"error":true,"errorMessage":"not authorized","code":401,"errorNum":401}`))
+			_, _ = w.Write([]byte(`{"code":401,"error":true,"errorMessage":"User not authenticated","errorNum":11}`))
 			return
 		}
 		_, _ = w.Write([]byte(`[{"name":"rule"}]`))
@@ -950,7 +950,7 @@ func TestWrapAuthentication_AsyncJobResult401IsNotFetchedAgain(t *testing.T) {
 			_, _ = w.Write([]byte(`{"jwt":"good"}`))
 		case r.Header.Get("Authorization") != "bearer good":
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"error":true,"errorMessage":"not authorized","code":401,"errorNum":401}`))
+			_, _ = w.Write([]byte(`{"code":401,"error":true,"errorMessage":"User not authenticated","errorNum":11}`))
 		case r.Method == http.MethodPut && r.URL.Path == "/_api/job/7":
 			fetches++
 			if fetches > 1 {
@@ -985,4 +985,68 @@ func TestWrapAuthentication_AsyncJobResult401IsNotFetchedAgain(t *testing.T) {
 	defer mu.Unlock()
 	require.Equal(t, 1, fetches, "the job result must be fetched only once")
 	require.Equal(t, 1, logins)
+}
+
+// A Foxx service can write data and then answer 401 itself. Its error number is
+// not the one of the authentication layer, so the write must not be repeated,
+// also when the caller does not allow 401 and gets it as an ArangoError.
+func TestWrapAuthentication_ServiceLevel401IsNotRepeated(t *testing.T) {
+	forHTTP1AndHTTP2(t, func(t *testing.T, useHTTP2 bool) {
+		var mu sync.Mutex
+		var logins, writes int
+		srv := httptest.NewServer(h2c.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/_open/auth"):
+				logins++
+				_, _ = w.Write([]byte(`{"jwt":"good"}`))
+			case r.Header.Get("Authorization") != "bearer good":
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"code":401,"error":true,"errorMessage":"User not authenticated","errorNum":11}`))
+			default:
+				// The body of res.throw(401) in a Foxx service.
+				writes++
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":true,"errorNum":401,"errorMessage":"denied by service","code":401}`))
+			}
+		}), &http2.Server{}))
+		t.Cleanup(srv.Close)
+
+		endpoint := NewRoundRobinEndpoints([]string{srv.URL})
+		var base Connection
+		if useHTTP2 {
+			config := DefaultHTTP2ConfigurationWrapper(endpoint, false)
+			config.ContentType = ApplicationJSON
+			base = NewHttp2Connection(config)
+		} else {
+			base = NewHttpConnection(HttpConfiguration{Endpoint: endpoint, ContentType: ApplicationJSON})
+		}
+		conn := NewJWTAuthWrapper("root", "passwd")(base)
+
+		call := func() error {
+			_, err := CallWithChecks(context.Background(), conn, http.MethodPost, NewUrl("service", "write"), nil,
+				[]int{http.StatusOK}, WithBody(map[string]string{"k": "v"}))
+			return err
+		}
+
+		// No token yet: the authentication layer rejects, the wrapper logs in
+		// and repeats once, and the service answers 401 after its write.
+		err := call()
+		require.True(t, shared.IsArangoErrorWithErrorNum(err, 401), "the service error must reach the caller: %v", err)
+		// With a valid token, the service 401 is returned without a login.
+		err = call()
+		require.True(t, shared.IsArangoErrorWithErrorNum(err, 401), "the service error must reach the caller: %v", err)
+
+		mu.Lock()
+		defer mu.Unlock()
+		require.Equal(t, 1, logins)
+		require.Equal(t, 2, writes, "each call must reach the service exactly once")
+	})
+}
+
+func forHTTP1AndHTTP2(t *testing.T, f func(t *testing.T, useHTTP2 bool)) {
+	t.Run("HTTP1", func(t *testing.T) { f(t, false) })
+	t.Run("HTTP2", func(t *testing.T) { f(t, true) })
 }

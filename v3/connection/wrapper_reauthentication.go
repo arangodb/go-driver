@@ -28,6 +28,8 @@ import (
 	"sync"
 
 	"github.com/pkg/errors"
+
+	"github.com/arangodb/go-driver/v3/arangodb/shared"
 )
 
 type AuthenticationGetter func(ctx context.Context, conn Connection) (Authentication, error)
@@ -106,7 +108,7 @@ func (w *wrapAuthentication) Do(ctx context.Context, request Request, output int
 	ctx, call := w.trackCall(ctx)
 
 	r, err := w.Connection.Do(ctx, request, output, allowedStatusCodes...)
-	if !isUnauthorized(r) {
+	if !isUnauthorized(r, err) {
 		return r, err
 	}
 
@@ -130,15 +132,25 @@ func (w *wrapAuthentication) Do(ctx context.Context, request Request, output int
 // that drop the response are returned as they are, even with code 401. A
 // fetched async job result carries the x-arango-async-id header and the status
 // of the job, not a rejection of the fetch: fetching it again would find no
-// result, so it is never repeated.
-func isUnauthorized(r Response) bool {
+// result, so it is never repeated. When the 401 comes back as an ArangoError,
+// its error number tells who sent it: the authentication layer of ArangoDB
+// answers with ErrForbidden (11). Any other number does not come from the
+// authentication layer, and the handler that sent it may already have written
+// data, so the request is not repeated.
+func isUnauthorized(r Response, err error) bool {
 	// The HTTP transport returns a typed-nil *httpResponse when no response was
 	// received. Another Response implementation may do the same, and its Code
 	// method can panic on a nil receiver.
 	if r == nil || isNilPointer(r) {
 		return false
 	}
-	return r.Code() == http.StatusUnauthorized && r.Header(ArangoHeaderAsyncIDKey) == ""
+	if r.Code() != http.StatusUnauthorized || r.Header(ArangoHeaderAsyncIDKey) != "" {
+		return false
+	}
+	if ok, _ := shared.IsArangoError(err); ok {
+		return shared.IsArangoErrorWithErrorNum(err, shared.ErrForbidden)
+	}
+	return true
 }
 
 func isNilPointer(v interface{}) bool {
