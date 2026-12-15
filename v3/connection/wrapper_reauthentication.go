@@ -147,7 +147,15 @@ func isUnauthorized(r Response, err error) bool {
 	if r.Code() != http.StatusUnauthorized || r.Header(ArangoHeaderAsyncIDKey) != "" {
 		return false
 	}
-	if ok, _ := shared.IsArangoError(err); ok {
+	// The HTTP connection reads the error number from the body itself, also
+	// when the output of the caller cannot hold the error body.
+	if hr, ok := r.(*httpResponse); ok && hr.unauthorized != unauthorizedUnknown {
+		return hr.unauthorized == unauthorizedByAuthentication
+	}
+	// Without an ArangoDB error number, behave as before: repeat a 401 that
+	// came back without an error, and repeat a 401 error only if it carries
+	// the error number of the authentication layer.
+	if err != nil {
 		return shared.IsArangoErrorWithErrorNum(err, shared.ErrForbidden)
 	}
 	return true

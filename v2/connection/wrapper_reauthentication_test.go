@@ -1050,3 +1050,131 @@ func forHTTP1AndHTTP2(t *testing.T, f func(t *testing.T, useHTTP2 bool)) {
 	t.Run("HTTP1", func(t *testing.T) { f(t, false) })
 	t.Run("HTTP2", func(t *testing.T) { f(t, true) })
 }
+
+// A Foxx service can write data and then answer 401 with errorNum 401. When the
+// caller allows any status and decodes into a slice, the error body cannot be
+// decoded into the output and the caller gets a JSON type error, not an
+// ArangoError. The HTTP connection reads the error number from the body
+// itself, so the write is still not repeated.
+func TestWrapAuthentication_HandlerLevel401WithSliceOutputIsNotRepeated(t *testing.T) {
+	forHTTP1AndHTTP2(t, func(t *testing.T, useHTTP2 bool) {
+		var mu sync.Mutex
+		var logins, writes int
+		srv := httptest.NewServer(h2c.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/_open/auth"):
+				logins++
+				_, _ = w.Write([]byte(`{"jwt":"good"}`))
+			case r.Header.Get("Authorization") != "bearer good":
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"code":401,"error":true,"errorMessage":"User not authenticated","errorNum":11}`))
+			default:
+				writes++
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":true,"errorNum":401,"errorMessage":"denied by service","code":401}`))
+			}
+		}), &http2.Server{}))
+		t.Cleanup(srv.Close)
+
+		endpoint := NewRoundRobinEndpoints([]string{srv.URL})
+		var base Connection
+		if useHTTP2 {
+			config := DefaultHTTP2ConfigurationWrapper(endpoint, false)
+			config.ContentType = ApplicationJSON
+			base = NewHttp2Connection(config)
+		} else {
+			base = NewHttpConnection(HttpConfiguration{Endpoint: endpoint, ContentType: ApplicationJSON})
+		}
+		conn := NewJWTAuthWrapper("root", "passwd")(base)
+
+		for i := 0; i < 2; i++ {
+			var out []map[string]interface{}
+			resp, err := CallPost(context.Background(), conn, NewUrl("service", "write"), &out, map[string]string{"k": "v"})
+			require.Error(t, err, "the error body does not fit the slice")
+			require.NotNil(t, resp)
+			require.Equal(t, http.StatusUnauthorized, resp.Code())
+		}
+
+		mu.Lock()
+		defer mu.Unlock()
+		require.Equal(t, 1, logins, "only the first call, which had no token, logs in")
+		require.Equal(t, 2, writes, "each call must reach the handler exactly once")
+	})
+}
+
+// A 401 without an ArangoDB error body, for example from a proxy, gives no
+// error number. When it comes back without an error, the status decides, as
+// before this change: the wrapper logs in and repeats once.
+func TestWrapAuthentication_401WithoutErrorBodyLogsIn(t *testing.T) {
+	var mu sync.Mutex
+	var logins int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.HasSuffix(r.URL.Path, "/_open/auth") {
+			logins++
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"jwt":"good"}`))
+			return
+		}
+		if r.Header.Get("Authorization") != "bearer good" {
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte("Unauthorized"))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":"3.12.0"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	conn := NewJWTAuthWrapper("root", "passwd")(NewHttpConnection(HttpConfiguration{
+		Endpoint:    NewRoundRobinEndpoints([]string{srv.URL}),
+		ContentType: ApplicationJSON,
+	}))
+	resp, err := CallGet(context.Background(), conn, NewUrl("_api", "version"), nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.Code())
+	require.Equal(t, 1, logins)
+}
+
+// A 401 without an ArangoDB error body that cannot be decoded into the output
+// comes back as a decoding error. Its sender is unknown, so it is not
+// repeated, as before this change.
+func TestWrapAuthentication_401WithoutErrorBodyAndDecodeErrorIsNotRepeated(t *testing.T) {
+	var mu sync.Mutex
+	var logins, requests int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.HasSuffix(r.URL.Path, "/_open/auth") {
+			logins++
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"jwt":"good"}`))
+			return
+		}
+		requests++
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`"Unauthorized"`))
+	}))
+	t.Cleanup(srv.Close)
+
+	conn := NewJWTAuthWrapper("root", "passwd")(NewHttpConnection(HttpConfiguration{
+		Endpoint:    NewRoundRobinEndpoints([]string{srv.URL}),
+		ContentType: ApplicationJSON,
+	}))
+	var out []map[string]interface{}
+	resp, err := CallPost(context.Background(), conn, NewUrl("service", "write"), &out, map[string]string{"k": "v"})
+	require.Error(t, err)
+	require.NotNil(t, resp)
+	require.Equal(t, http.StatusUnauthorized, resp.Code())
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Zero(t, logins)
+	require.Equal(t, 1, requests, "the request must be sent once")
+}

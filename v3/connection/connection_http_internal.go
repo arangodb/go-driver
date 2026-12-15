@@ -255,6 +255,17 @@ func (j *httpConnection) Do(ctx context.Context, request Request, output interfa
 		}
 	}(body)
 
+	var reader io.Reader = body
+	if hr, ok := resp.(*httpResponse); ok && hr != nil && hr.Code() == http.StatusUnauthorized {
+		data, err := io.ReadAll(body)
+		if err != nil {
+			hr.unauthorized = unauthorizedByHandler
+			return resp, errors.WithStack(err)
+		}
+		hr.unauthorized = classifyUnauthorized(j.Decoder(resp.Content()), data)
+		reader = bytes.NewReader(data)
+	}
+
 	if len(allowedStatusCodes) > 0 {
 		found := false
 		for _, e := range allowedStatusCodes {
@@ -266,7 +277,7 @@ func (j *httpConnection) Do(ctx context.Context, request Request, output interfa
 		if !found {
 			var respStruct shared.Response
 			// try parse as ArangoDB error response
-			_ = j.Decoder(resp.Content()).Decode(body, &respStruct)
+			_ = j.Decoder(resp.Content()).Decode(reader, &respStruct)
 			return resp, respStruct.AsArangoErrorWithCode(resp.Code())
 		}
 	}
@@ -275,7 +286,7 @@ func (j *httpConnection) Do(ctx context.Context, request Request, output interfa
 	if !slices.Contains([]int{http.StatusNoContent}, resp.Code()) {
 		if output != nil {
 			// The output should be stored in the output variable.
-			if err = j.Decoder(resp.Content()).Decode(body, output); err != nil {
+			if err = j.Decoder(resp.Content()).Decode(reader, output); err != nil {
 				if err != io.EOF {
 					return resp, errors.WithStack(err)
 				}
@@ -284,6 +295,20 @@ func (j *httpConnection) Do(ctx context.Context, request Request, output interfa
 	}
 
 	return resp, nil
+}
+
+// classifyUnauthorized reads the ArangoDB error in a 401 body. Only the error
+// number of the authentication layer (ErrForbidden) shows that the server did
+// not run the request.
+func classifyUnauthorized(decoder Decoder, data []byte) unauthorizedSource {
+	var e shared.ResponseStruct
+	if err := decoder.Decode(bytes.NewReader(data), &e); err != nil || e.Error == nil || !*e.Error || e.ErrorNum == nil {
+		return unauthorizedUnknown
+	}
+	if *e.ErrorNum == shared.ErrForbidden {
+		return unauthorizedByAuthentication
+	}
+	return unauthorizedByHandler
 }
 
 // Stream performs HTTP request.
