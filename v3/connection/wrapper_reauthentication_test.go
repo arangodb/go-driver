@@ -485,6 +485,8 @@ type codeResponse struct {
 
 func (r codeResponse) Code() int { return r.code }
 
+func (r codeResponse) Header(string) string { return "" }
+
 type noopAuth struct{}
 
 func (noopAuth) RequestModifier(Request) error { return nil }
@@ -814,4 +816,161 @@ func TestWrapAuthentication_AsyncLoginIsNotAsync(t *testing.T) {
 			require.Equal(t, 3, s.logins())
 		})
 	}
+}
+
+// A real 401 whose error body cannot be decoded into the output (here a slice,
+// as in GetAllOptimizerRules) returns a JSON type error, not an ArangoError.
+// The response status must still trigger a login.
+func TestWrapAuthentication_401WithDecodeErrorLogsIn(t *testing.T) {
+	var mu sync.Mutex
+	var logins int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/_open/auth") {
+			mu.Lock()
+			logins++
+			mu.Unlock()
+			_, _ = w.Write([]byte(`{"jwt":"good"}`))
+			return
+		}
+		if r.Header.Get("Authorization") != "bearer good" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":true,"errorMessage":"not authorized","code":401,"errorNum":401}`))
+			return
+		}
+		_, _ = w.Write([]byte(`[{"name":"rule"}]`))
+	}))
+	t.Cleanup(srv.Close)
+
+	conn := NewJWTAuthWrapper("root", "passwd")(NewHttpConnection(HttpConfiguration{
+		Endpoint:    NewRoundRobinEndpoints([]string{srv.URL}),
+		ContentType: ApplicationJSON,
+	}))
+
+	var rules []map[string]interface{}
+	resp, err := CallGet(context.Background(), conn, NewUrl("_api", "query", "rules"), &rules)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.Code())
+	require.Len(t, rules, 1)
+	require.Equal(t, 1, logins)
+}
+
+// With the authentication wrapper outside the async wrapper, a local error
+// carrying code 401 during async submission must not log in or repeat the
+// request.
+func TestWrapAuthentication_AsyncSubmitPreSend401DoesNotLogIn(t *testing.T) {
+	var mu sync.Mutex
+	var requests int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		requests++
+		mu.Unlock()
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+
+	original := shared.ArangoError{HasError: true, Code: http.StatusUnauthorized, ErrorMessage: "pre-send 401"}
+	var logins int
+	conn := WrapAuthentication(func(context.Context, Connection) (Authentication, error) {
+		logins++
+		return nil, nil
+	})(NewConnectionAsyncWrapper(NewHttpConnection(HttpConfiguration{
+		Endpoint:    NewRoundRobinEndpoints([]string{srv.URL}),
+		ContentType: ApplicationJSON,
+	})))
+
+	_, err := CallWithChecks(WithAsync(context.Background()), conn, http.MethodPost, NewUrl("_api", "document", "users"), nil,
+		[]int{http.StatusCreated}, WithBody(unauthorizedInput{err: original}))
+	require.ErrorIs(t, err, original)
+	require.Zero(t, logins, "a local error must not trigger authentication")
+	mu.Lock()
+	defer mu.Unlock()
+	require.Zero(t, requests)
+}
+
+// nilPointerResponse is a Response implementation whose Code panics on a nil
+// receiver, like most pointer types.
+type nilPointerResponse struct {
+	baseResponse
+	code int
+}
+
+func (r *nilPointerResponse) Code() int { return r.code }
+
+type nilPointerConnection struct {
+	customConnection
+}
+
+func (c *nilPointerConnection) Do(context.Context, Request, interface{}, ...int) (Response, error) {
+	var resp *nilPointerResponse
+	return resp, shared.ArangoError{HasError: true, Code: http.StatusUnauthorized, ErrorMessage: "no response"}
+}
+
+// A typed-nil response of another Response implementation, returned with an
+// error, must not panic in isUnauthorized.
+func TestWrapAuthentication_TypedNilCustomResponseDoesNotPanic(t *testing.T) {
+	var logins int
+	conn := WrapAuthentication(func(context.Context, Connection) (Authentication, error) {
+		logins++
+		return noopAuth{}, nil
+	})(&nilPointerConnection{})
+
+	require.NotPanics(t, func() {
+		_, err := conn.Do(context.Background(), nil, nil)
+		require.Error(t, err)
+	})
+	require.Equal(t, 1, logins, "with no response, a 401 error still logs in, as before")
+}
+
+// The stored result of an async job can itself have status 401, for example
+// from a Foxx service. It carries x-arango-async-id and has already been
+// consumed by the fetch, so it must be returned, not fetched again.
+func TestWrapAuthentication_AsyncJobResult401IsNotFetchedAgain(t *testing.T) {
+	var mu sync.Mutex
+	var logins, fetches int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/_open/auth"):
+			logins++
+			_, _ = w.Write([]byte(`{"jwt":"good"}`))
+		case r.Header.Get("Authorization") != "bearer good":
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":true,"errorMessage":"not authorized","code":401,"errorNum":401}`))
+		case r.Method == http.MethodPut && r.URL.Path == "/_api/job/7":
+			fetches++
+			if fetches > 1 {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"error":true,"errorMessage":"job not found","code":404,"errorNum":1202}`))
+				return
+			}
+			w.Header().Set(ArangoHeaderAsyncIDKey, "7")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":true,"errorMessage":"denied by service","code":401,"errorNum":11}`))
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	conn := NewConnectionAsyncWrapper(NewJWTAuthWrapper("root", "passwd")(NewHttpConnection(HttpConfiguration{
+		Endpoint:    NewRoundRobinEndpoints([]string{srv.URL}),
+		ContentType: ApplicationJSON,
+	})))
+	// Log in first, so that the fetch below carries a valid token.
+	resp, err := CallGet(context.Background(), conn, NewUrl("_api", "version"), nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusInternalServerError, resp.Code())
+
+	resp, err = CallWithChecks(WithAsyncID(context.Background(), "7"), conn, http.MethodPost, NewUrl("_api", "foxx"), nil,
+		[]int{http.StatusOK})
+	require.Error(t, err)
+	require.NotNil(t, resp)
+	require.Equal(t, http.StatusUnauthorized, resp.Code())
+	mu.Lock()
+	defer mu.Unlock()
+	require.Equal(t, 1, fetches, "the job result must be fetched only once")
+	require.Equal(t, 1, logins)
 }

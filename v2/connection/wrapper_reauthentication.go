@@ -24,6 +24,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"reflect"
 	"sync"
 
 	"github.com/pkg/errors"
@@ -126,7 +127,9 @@ func (w *wrapAuthentication) Do(ctx context.Context, request Request, output int
 // decides: Do also returns decoding errors with a successful response, and the
 // server has then already run the request, so an ArangoError with code 401 from
 // a custom UnmarshalJSON must not repeat it. After a network error, r may hold a
-// nil response.
+// nil response. A fetched async job result carries the x-arango-async-id header
+// and the status of the job, not a rejection of the fetch: fetching it again
+// would find no result, so it is never repeated.
 func isUnauthorized(r Response, err error) bool {
 	// The HTTP transport returns a typed-nil response when no response was
 	// received, including local encoding and authentication modifier errors.
@@ -134,10 +137,21 @@ func isUnauthorized(r Response, err error) bool {
 	if resp, ok := r.(*httpResponse); ok && resp == nil {
 		return false
 	}
-	if err != nil {
-		return shared.IsUnauthorized(err) && (r == nil || r.Code() == http.StatusUnauthorized)
+	// Another Response implementation may also be a typed nil, whose Code
+	// method can panic; treat it as no response.
+	if r == nil || isNilPointer(r) {
+		return shared.IsUnauthorized(err)
 	}
-	return r != nil && r.Code() == http.StatusUnauthorized
+	// A received response decides by its status, whatever the error: a 401
+	// whose body cannot be decoded into the output still needs a login, and a
+	// 2xx with a decoding error must not be repeated. A fetched async job
+	// result carries x-arango-async-id and is never fetched again.
+	return r.Code() == http.StatusUnauthorized && r.Header(ArangoHeaderAsyncIDKey) == ""
+}
+
+func isNilPointer(v interface{}) bool {
+	rv := reflect.ValueOf(v)
+	return rv.Kind() == reflect.Pointer && rv.IsNil()
 }
 
 // Stream performs HTTP request.
