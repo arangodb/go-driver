@@ -47,7 +47,7 @@ if [ "$CMD" == "start" ]; then
         STARTERARGS="$STARTERARGS --all.backup.api-enabled=true"
     fi
     if [ -n "$ENABLE_DATABASE_EXTRA_FEATURES" ]; then
-        STARTERARGS="$STARTERARGS --all.database.extended-names-databases=true --args.all.http.compress-response-threshold=1 --args.all.http.handle-content-encoding-for-unauthenticated-requests=true"
+        STARTERARGS="$STARTERARGS --all.database.extended-names=true --args.all.http.compress-response-threshold=1 --args.all.http.handle-content-encoding-for-unauthenticated-requests=true"
     fi
     # Enable vector index when explicitly requested
     if [ "$ENABLE_VECTOR_INDEX" == "true" ]; then

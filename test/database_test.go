@@ -188,7 +188,7 @@ func TestDatabaseInfo(t *testing.T) {
 
 }
 
-// --database.extended-names-databases=true are enabled by default in 3.12
+// --database.extended-names=true are enabled by default in 3.12
 func TestDatabaseNameUnicode(t *testing.T) {
 	c := createClient(t, nil)
 
