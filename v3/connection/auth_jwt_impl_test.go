@@ -65,7 +65,7 @@ func TestNewJWTAuthWrapper_RefreshesRejectedUnexpiredToken(t *testing.T) {
 			if got != "bearer "+want || want == "" {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusUnauthorized)
-				_, _ = w.Write([]byte(`{"error":true,"errorMessage":"not authorized to execute this request","code":401,"errorNum":401}`))
+				_, _ = w.Write([]byte(`{"code":401,"error":true,"errorMessage":"User not authenticated","errorNum":11}`))
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")

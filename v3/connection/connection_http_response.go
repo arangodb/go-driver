@@ -28,7 +28,25 @@ import (
 type httpResponse struct {
 	response *http.Response
 	request  *httpRequest
+	// unauthorized records, for a 401 read by Do, who sent it.
+	unauthorized unauthorizedSource
 }
+
+// unauthorizedSource tells who answered 401 Unauthorized. Do reads it from the
+// error body before the output of the caller is decoded, because that decoding
+// can fail on the error body and hide its error number.
+type unauthorizedSource int
+
+const (
+	// unauthorizedUnknown: no 401, or a body without an ArangoDB error.
+	unauthorizedUnknown unauthorizedSource = iota
+	// unauthorizedByAuthentication: the authentication layer of ArangoDB
+	// rejected the request (ErrForbidden) before running it.
+	unauthorizedByAuthentication
+	// unauthorizedByHandler: another error number, so a handler that may
+	// already have written data sent the 401, or the body could not be read.
+	unauthorizedByHandler
+)
 
 func (j *httpResponse) Endpoint() string {
 	return j.request.Endpoint()

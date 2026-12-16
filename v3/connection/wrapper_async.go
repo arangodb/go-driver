@@ -54,7 +54,9 @@ func (a *AsyncConnectionWrapper) Do(ctx context.Context, request Request, output
 
 		resp, err := a.Connection.Do(ctx, req, output, allowedStatusCodes...)
 		if err != nil {
-			return nil, err
+			// Preserve the status so a decoding error cannot trigger another
+			// authenticated fetch of an already-consumed job result.
+			return resp, err
 		}
 
 		switch resp.Code() {
@@ -77,7 +79,9 @@ func (a *AsyncConnectionWrapper) Do(ctx context.Context, request Request, output
 
 		resp, err := a.Connection.Do(ctx, request, nil, http.StatusAccepted)
 		if err != nil {
-			return nil, err
+			// Preserve the response, including a typed-nil one, so an outer
+			// authentication wrapper does not log in after a local error.
+			return resp, err
 		}
 
 		if asyncID := resp.Header(ArangoHeaderAsyncIDKey); len(asyncID) == 0 {
