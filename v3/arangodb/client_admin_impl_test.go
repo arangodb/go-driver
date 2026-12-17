@@ -86,6 +86,8 @@ func TestShutdownWithOptionsError(t *testing.T) {
 
 	err := client.ShutdownWithOptions(context.Background(), &ShutdownOptions{RemoveFromCluster: true})
 	require.True(t, shared.IsForbidden(err), "unexpected error: %v", err)
+	require.True(t, shared.IsArangoErrorWithErrorNum(err, shared.ErrForbidden), "unexpected error: %v", err)
+	require.ErrorContains(t, err, "forbidden")
 }
 
 func newShutdownClient(t *testing.T, handler http.HandlerFunc) Client {

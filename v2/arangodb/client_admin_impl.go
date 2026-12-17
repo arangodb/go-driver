@@ -629,7 +629,7 @@ func (c *clientAdmin) ShutdownWithOptions(ctx context.Context, opts *ShutdownOpt
 		}
 	}
 
-	resp, err := connection.CallDelete(ctx, c.client.connection, connection.NewUrl("_admin", "shutdown"), nil, mods...)
+	resp, err := connection.CallWithChecks(ctx, c.client.connection, http.MethodDelete, connection.NewUrl("_admin", "shutdown"), nil, []int{http.StatusOK, http.StatusNoContent}, mods...)
 	if err != nil {
 		return errors.WithStack(err)
 	}

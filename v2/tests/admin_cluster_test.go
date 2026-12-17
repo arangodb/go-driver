@@ -114,7 +114,14 @@ func Test_ClusterNumberOfServers(t *testing.T) {
 				if before.NoDBServers > 0 {
 					d = &before.NoDBServers
 				}
-				setCounts(c, d)
+				cleanupCtx, cancel := context.WithTimeout(context.Background(), defaultTestTimeout)
+				defer cancel()
+				resp, err := client.Put(cleanupCtx, nil, map[string]*int{
+					"numberOfCoordinators": c,
+					"numberOfDBServers":    d,
+				}, "_admin", "cluster", "numberOfServers")
+				require.NoError(t, err)
+				require.Equal(t, http.StatusOK, resp.Code())
 			}()
 			setCounts(&coordinators, &dbServers)
 
