@@ -101,6 +101,12 @@ type ClientAdmin interface {
 	// ArangoDB v3.7.12, v3.8.1, v3.9.0
 	Shutdown(ctx context.Context, dbName string, graceful *bool) error
 
+	// ShutdownWithOptions initiates a shutdown sequence on the server the client is connected to.
+	// In contrast to Shutdown, it can also remove the server from its cluster,
+	// see ShutdownOptions.RemoveFromCluster. Requires administrative privileges.
+	// When opts is nil, a regular shutdown is triggered.
+	ShutdownWithOptions(ctx context.Context, opts *ShutdownOptions) error
+
 	// ShutdownInfo returns information about the progress of a soft shutdown
 	// of a Coordinator.
 	// The response reports the number of ongoing operations (transactions,
@@ -616,6 +622,18 @@ type JWTSecret struct {
 type DeploymentIdResponse struct {
 	// Id represents the unique deployment identifier
 	Id *string `json:"id"`
+}
+
+// ShutdownOptions contains optional parameters for ClientAdmin.ShutdownWithOptions.
+type ShutdownOptions struct {
+	// RemoveFromCluster removes the server permanently from its cluster as part of the shutdown.
+	// Before removing a DB-Server, move its data away with CleanOutServer and
+	// wait until IsCleanedOut returns true.
+	RemoveFromCluster bool
+
+	// Graceful triggers a soft shutdown. ShutdownInfo can be used to track its progress.
+	// It is only supported on Coordinators.
+	Graceful bool
 }
 
 // ShutdownInfo stores information about shutdown of the coordinator.
