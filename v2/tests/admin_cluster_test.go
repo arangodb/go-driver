@@ -23,6 +23,7 @@ package tests
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -69,6 +70,65 @@ func Test_ClusterHealth(t *testing.T) {
 		})
 
 	})
+}
+
+func Test_ClusterNumberOfServers(t *testing.T) {
+	requireClusterMode(t)
+
+	// Not parallel: the server counts are shared by the whole cluster.
+	Wrap(t, func(t *testing.T, client arangodb.Client) {
+		withContextT(t, defaultTestTimeout, func(ctx context.Context, tb testing.TB) {
+			setCounts := func(coordinators, dbServers *int) {
+				resp, err := client.Put(ctx, nil, map[string]*int{
+					"numberOfCoordinators": coordinators,
+					"numberOfDBServers":    dbServers,
+				}, "_admin", "cluster", "numberOfServers")
+				require.NoError(t, err)
+				require.Equal(t, http.StatusOK, resp.Code())
+			}
+
+			health, err := client.Health(ctx)
+			require.NoError(t, err)
+
+			var coordinators, dbServers int
+			var dbServerID arangodb.ServerID
+			for id, sh := range health.Health {
+				switch sh.Role {
+				case arangodb.ServerRoleCoordinator:
+					coordinators++
+				case arangodb.ServerRoleDBServer:
+					dbServers++
+					dbServerID = id
+				}
+			}
+			require.NotEmpty(t, dbServerID)
+
+			// The counts are null until they are set. Set them to the actual size of the cluster, then restore them.
+			before, err := client.NumberOfServers(ctx)
+			require.NoError(t, err)
+			defer func() {
+				var c, d *int
+				if before.NoCoordinators > 0 {
+					c = &before.NoCoordinators
+				}
+				if before.NoDBServers > 0 {
+					d = &before.NoDBServers
+				}
+				setCounts(c, d)
+			}()
+			setCounts(&coordinators, &dbServers)
+
+			got, err := client.NumberOfServers(ctx)
+			require.NoError(t, err)
+			require.Equal(t, coordinators, got.NoCoordinators)
+			require.Equal(t, dbServers, got.NoDBServers)
+			require.NotContains(t, got.CleanedServerIDs, dbServerID)
+
+			cleanedOut, err := client.IsCleanedOut(ctx, dbServerID)
+			require.NoError(t, err)
+			require.False(t, cleanedOut)
+		})
+	}, WrapOptions{Parallel: utils.NewType(false)})
 }
 
 func Test_ClusterDatabaseInventory(t *testing.T) {

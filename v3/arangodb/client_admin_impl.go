@@ -563,6 +563,32 @@ func (c *clientAdmin) Shutdown(ctx context.Context, dbName string, graceful *boo
 	}
 }
 
+// ShutdownWithOptions initiates a shutdown sequence on the server the client is connected to,
+// optionally removing it from its cluster.
+func (c *clientAdmin) ShutdownWithOptions(ctx context.Context, opts *ShutdownOptions) error {
+	var mods []connection.RequestModifier
+	if opts != nil {
+		if opts.RemoveFromCluster {
+			mods = append(mods, connection.WithQuery("remove_from_cluster", "1"))
+		}
+		if opts.Graceful {
+			mods = append(mods, connection.WithQuery("soft", "true"))
+		}
+	}
+
+	resp, err := connection.CallDelete(ctx, c.client.connection, connection.NewUrl("_admin", "shutdown"), nil, mods...)
+	if err != nil {
+		return errors.WithStack(err)
+	}
+
+	switch code := resp.Code(); code {
+	case http.StatusOK, http.StatusNoContent:
+		return nil
+	default:
+		return shared.NewResponseStruct().AsArangoErrorWithCode(code)
+	}
+}
+
 // ShutdownInfo returns information about the progress of a soft shutdown
 // of a Coordinator.
 func (c *clientAdmin) ShutdownInfo(ctx context.Context, dbName string) (ShutdownInfo, error) {

@@ -166,8 +166,8 @@ func (c *clientAdmin) NumberOfServers(ctx context.Context) (NumberOfServersRespo
 	urlEndpoint := connection.NewUrl("_admin", "cluster", "numberOfServers")
 
 	var response struct {
-		shared.ResponseStruct `json:",inline"`
-		Result                NumberOfServersResponse `json:",inline"`
+		shared.ResponseStruct   `json:",inline"`
+		NumberOfServersResponse `json:",inline"`
 	}
 
 	resp, err := connection.CallGet(ctx, c.client.connection, urlEndpoint, &response)
@@ -177,7 +177,7 @@ func (c *clientAdmin) NumberOfServers(ctx context.Context) (NumberOfServersRespo
 
 	switch code := resp.Code(); code {
 	case http.StatusOK:
-		return response.Result, nil
+		return response.NumberOfServersResponse, nil
 	default:
 		return NumberOfServersResponse{}, response.AsArangoErrorWithCode(code)
 	}
