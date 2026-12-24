@@ -1,6 +1,7 @@
 # Change Log
 
 ## [master](https://github.com/arangodb/go-driver/tree/master) (N/A)
+- Docs: include a version-matched Agent Skill for Go driver v2 applications in `skills/arangodb-go-driver-v2/`, with examples and discovery pointers in the README, examples, package documentation, and API comments. Add `arangodb` package documentation with a getting-started example.
 
 ## [2.5.0](https://github.com/arangodb/go-driver/tree/v2.5.0) (2026-12-17)
 - Switch to Go 1.26.12 to fix security issues in net/http and net/http/httputil (GO-2026-7052, GO-2026-7051, GO-2026-7049)

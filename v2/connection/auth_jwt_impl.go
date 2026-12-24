@@ -34,6 +34,17 @@ import (
 	"time"
 )
 
+// NewJWTAuthWrapper returns a Wrapper that authenticates with a JWT. When a
+// request gets 401 Unauthorized, it logs in with username and password
+// (POST /_open/auth), stores the token, and repeats the request. This happens
+// on the first request and again whenever the token expires. Do not call
+// SetAuthentication on the wrapped connection.
+//
+// Limitations: ReadDocuments and DeleteDocuments return the 401 as an error
+// without logging in; make another call first. The token renewal is not
+// synchronized with requests that other goroutines run on the same connection.
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with NewBasicAuth, NewJWTAuthWrapper or NewHeaderAuth.
 func NewJWTAuthWrapper(username, password string) Wrapper {
 	// Getter runs only after HTTP 401 (see wrapAuthentication.reAuth). Always
 	// obtain a new JWT; the connection caches it for later successful requests.
@@ -89,6 +100,12 @@ func parseJWTExpiry(token string) (time.Time, error) {
 	return time.Unix(claims.Exp, 0), nil
 }
 
+// NewSSOAuthWrapper returns a Wrapper for servers set up for single sign-on.
+// It uses initialToken until its exp claim, then requests a new token from
+// POST /_open/auth without credentials, which only works with SSO.
+// To use an existing JWT on a server without SSO, use NewHeaderAuth instead.
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with NewBasicAuth, NewJWTAuthWrapper or NewHeaderAuth.
 func NewSSOAuthWrapper(initialToken string) Wrapper {
 	var token = initialToken
 	var expiry time.Time

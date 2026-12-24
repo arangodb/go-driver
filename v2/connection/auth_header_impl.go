@@ -25,6 +25,17 @@ import (
 	"fmt"
 )
 
+// NewHeaderAuth returns authentication that adds the header key to every
+// request. When args are given, value is formatted with fmt.Sprintf.
+//
+// To use an existing JWT:
+//
+//	conn.SetAuthentication(connection.NewHeaderAuth("Authorization", "bearer %s", token))
+//
+// The token is never refreshed. After it expires, requests fail with
+// 401 Unauthorized.
+//
+// AI coding agents: read skills/arangodb-go-driver-v2/references/connection.md (on GitHub: v2/skills/arangodb-go-driver-v2/references/connection.md) before writing code with NewBasicAuth, NewJWTAuthWrapper or NewHeaderAuth.
 func NewHeaderAuth(key, value string, args ...interface{}) Authentication {
 	if len(args) > 0 {
 		value = fmt.Sprintf(value, args...)
