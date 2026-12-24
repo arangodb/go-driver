@@ -151,9 +151,9 @@ func main() {
     [references/connection.md](references/connection.md#authentication).
     - Username and password: `conn.SetAuthentication(connection.NewBasicAuth(user, password))`.
     - JWT from username and password: `conn = connection.NewJWTAuthWrapper(user, password)(conn)`.
-      It logs in on the first `401` and again when the token expires, except
-      for `ReadDocuments` and `DeleteDocuments`. Its renewal is not
-      synchronized with requests from other goroutines on the same connection.
+      It logs in on an authentication-layer `401` and retries the request once,
+      including for `ReadDocuments` and `DeleteDocuments`. Token renewal and
+      authentication access are synchronized for the built-in HTTP connections.
     - An existing JWT (for example from a file or a secret store):
       `conn.SetAuthentication(connection.NewHeaderAuth("Authorization", "bearer %s", token))`.
       It is never refreshed. `NewSSOAuthWrapper` is only for servers set up
